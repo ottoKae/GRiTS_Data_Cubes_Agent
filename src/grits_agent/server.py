@@ -1,5 +1,8 @@
 """Read-only MCP tools. A host model chooses and calls tools over stdio."""
 
+import sys
+from importlib import import_module
+from importlib.util import find_spec
 from typing import Any, Literal
 
 from mcp.server.fastmcp import FastMCP
@@ -81,7 +84,10 @@ def build_server(client: GRiTS):
         )
 
     if client.workspace is not None:
-        client.catalog()  # Fail before starting if the selected workspace is missing.
+        catalog = client.catalog()  # Fail before starting if the selected workspace is missing.
+        # On Windows, loading SciPy's BLAS DLL while the stdio reader is active can block.
+        if sys.platform == "win32" and "s3" in catalog and find_spec("s3_grits") is not None:
+            import_module("s3_grits.grid")
 
         @server.tool(annotations=READ_ONLY, structured_output=True)
         def local_catalog() -> dict[str, Any]:

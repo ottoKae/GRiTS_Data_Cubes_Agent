@@ -54,7 +54,10 @@ jobs:
           from grits_agent import GRiTS
           specs = GRiTS.plan(["s1", "s2", "hls", "era5"])
           packages = [f"{p['repository']}/archive/{p['revision']}.zip" for p in specs]
+          # The ERA5 writer and HLS share botocore through boto3 and aiobotocore.
+          packages += ["boto3==1.44.23", "aiobotocore==3.11.0"]
           subprocess.run([sys.executable, "-m", "pip", "install", *packages], check=True)
+          subprocess.run([sys.executable, "-m", "pip", "check"], check=True)
       - run: python -c "import grits_resolver, hlsgrits, s5p_grits, s1grits, s2grits, landsat_grits, nltgrits, s3_grits, era5grits, mcp"
       - name: Check AEF spatial commands in an isolated provider environment
         run: |

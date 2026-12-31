@@ -371,7 +371,9 @@ def test_era5_wrapping_and_ties():
     assert _global_node(GRiTS.point(-180, -10)) == _global_node(GRiTS.point(180, -10))
 
 
-def test_landsat_reader_refuses_uncommitted_tail_and_changed_scale(tmp_path):
+def test_landsat_reader_refuses_uncommitted_tail_and_changed_scale(tmp_path_factory):
+    # Leave room for the writer and Zarr atomic filenames on Windows.
+    tmp_path = tmp_path_factory.mktemp("ls")
     root = tmp_path / "tile"
     landsat(root)
     store = root / "oli-l2" / "30m.zarr"
@@ -473,4 +475,4 @@ def test_native_mcp_session_uses_only_synthetic_workspace(cubes):
                 else:
                     assert "records" not in result["series"]["era5.t2m"]
 
-    asyncio.run(exercise())
+    asyncio.run(asyncio.wait_for(exercise(), timeout=120))
