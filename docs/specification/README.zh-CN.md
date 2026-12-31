@@ -59,6 +59,6 @@ print(len(profiles))
 ## 新增独立工具
 
 1. 在新工具自己的仓库维护生产代码、安装包、许可和质量验证。记录一个通过测试且可公开下载的提交。
-2. 在 [tools.json](../../src/grits_agent/tools.json) 增加一份通过 Schema 的产品说明，再在 [versions.json](../../src/grits_agent/versions.json) 用相同 ID 登记包名、版本、完整提交、Python 约束和可执行命令。同步双语导航和工具数。CLI、MCP 与 Python 共用目录。
+2. 在 [tools.json](../../src/grits_agent/tools.json) 增加一份通过 Schema 的产品说明，再在 [versions.json](../../src/grits_agent/versions.json) 用相同 ID 登记包名、版本、完整提交、Python 约束、安装所需的可选依赖组和可执行命令。同步双语导航和工具数。CLI、MCP 与 Python 共用目录。
 3. 先在空环境执行安装预览、安装和帮助命令。需要时再把 ID 加入 [任务组合](../../src/grits_agent/manager.py)。现有用户更新 Agent 后即可选择这个工具，无需手动连接另一套 MCP 服务。
 4. 新数据可以先通过 [表格约定](../USAGE.zh-CN.md#接入表格) 使用。增加直接读取原生格式的能力时，再添加读取函数和生产端写出的微型测试。复核网格原点、单位、时间边界、有效值与缺失规则，分别声明实测和模拟验证的范围。

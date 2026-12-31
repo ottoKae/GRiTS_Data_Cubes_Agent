@@ -40,6 +40,10 @@
     "version": "0.1.1",
     "revision": "159c0ad4e586df95da3ac848634d77dd7d925c12",
     "python": ">=3.12",
+    "extras": [
+      "quad",
+      "scenes"
+    ],
     "commands": [
       "psgrits"
     ]
@@ -58,6 +62,9 @@
     "version": "1.0.2",
     "revision": "28fa7a3c8035e7fc8960fa4de3bbd1d5ea81a00a",
     "python": ">=3.12",
+    "extras": [
+      "spatial"
+    ],
     "commands": [
       "era5grits"
     ]
@@ -67,6 +74,9 @@
     "version": "0.1.1",
     "revision": "43279b0ed138eaae0efa5a1d73d57edbfc8a45ecae58d5fb6c538343bbaa8d42",
     "python": ">=3.12",
+    "extras": [
+      "download"
+    ],
     "commands": [
       "nltgrits"
     ]
@@ -76,6 +86,9 @@
     "version": "0.1.0rc7",
     "revision": "0b4a8de91c65dcaa0c9c698d3798c2e035f0393734bd32ff7772ca55bf305974",
     "python": ">=3.11",
+    "extras": [
+      "export"
+    ],
     "commands": [
       "s5p-grits"
     ]
@@ -85,6 +98,9 @@
     "version": "0.1.0rc4",
     "revision": "8d465142894a9196d3ce643def886fd305484b5d",
     "python": ">=3.11",
+    "extras": [
+      "earthdata"
+    ],
     "commands": [
       "phenocam-grits"
     ]
@@ -104,6 +120,9 @@
     "version": "0.2.1",
     "revision": "8a9bd64356cd28fcf933da8541b3d2c89a3f1c33",
     "python": ">=3.10",
+    "extras": [
+      "download"
+    ],
     "commands": [
       "aef-grits-doctor",
       "aef-grits-points",

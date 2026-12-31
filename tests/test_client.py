@@ -80,6 +80,25 @@ def test_install_is_explicit_and_offline_by_default(tmp_path):
     cli("install", "../example", cwd=tmp_path, success=False)
 
 
+def test_provider_requirements_separate_installs_with_optional_libraries():
+    expected = {
+        "aef": "download",
+        "ps": "quad,scenes",
+        "ntl": "download",
+        "phenocam": "earthdata",
+        "era5": "spatial",
+        "s5p": "export",
+    }
+    for spec in GRiTS.plan(profile="all"):
+        key = spec["id"]
+        suffix = f"[{expected[key]}]" if key in expected else ""
+        archive = f"{spec['repository']}/archive/{spec['revision']}.zip"
+        assert manager._requirement(spec) == f"{spec['package']}{suffix} @ {archive}"
+        base = manager._directory({**spec, "extras": []})
+        assert base.name == spec["revision"]
+        assert (manager._directory(spec) != base) == bool(suffix)
+
+
 def register(tmp_path):
     (tmp_path / "series.csv").write_text(TABLE)
     client = GRiTS(tmp_path)

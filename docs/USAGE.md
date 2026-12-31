@@ -17,7 +17,9 @@ grits run s2 -- --help
 
 Choose IDs or a profile from `optical`, `thermal`, `urban`, `radar`, `forest`, `atmosphere`, `phenology` or `all`. Review the [pinned versions](../src/grits_agent/versions.json), requirements and licenses before applying the plan. For multiple entry points specify one, for example `grits run --command lidar-grits lidar -- --help`.
 
-Each install creates an isolated environment under `~/.grits/providers/ID/COMMIT` with the current Python interpreter. The client checks versions and commands before marking an environment ready. Source revisions are pinned. Transitive dependencies come from pip at installation time. A repeat request reuses the verified environment. Inspect any incomplete environment and move just that version aside before retrying. Provider execution can use accounts, write files and incur fees.
+The plan lists the extras required by each workflow. AEF and NTL use `download`, PS uses `quad` and `scenes`, ERA5 uses `spatial`, S5P uses `export` and PhenoCam uses `earthdata`. AEF point and grid commands now have their spatial libraries. Installing these dependencies does not sign you in.
+
+Each tool gets a separate environment under `~/.grits/providers/ID/` using the current Python interpreter. The folder name includes the full commit and any extras, for example `COMMIT+download`. Run `grits install aef --apply` again to upgrade an older base install. The client leaves that environment in place. It checks the new version and command files before reuse. Source revisions are pinned. Pip resolves dependencies during installation. If installation stops early, inspect and move only the incomplete folder before retrying. Provider commands can use accounts, write files and incur fees.
 
 ## Bring a table
 

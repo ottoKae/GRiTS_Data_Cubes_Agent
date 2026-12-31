@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.0rc2
+
+* Install the published extras for AEF, PlanetScope, night lights, PhenoCam, ERA5 and Sentinel-5P. These include the spatial libraries used by the AEF point and grid commands.
+* Separate installations with different extras. Existing base environments remain on disk.
+* Check both AEF extraction commands in the producer compatibility job without accessing Earth Engine.
+
 ## 0.1.0rc1
 
 * Introduced a Python client, the `grits` command and a read-only MCP server for GRiTS Data Cubes. The [original Resolver](https://github.com/ottoKae/GRiTS-Resolver) remains separately addressable.

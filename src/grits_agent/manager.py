@@ -36,7 +36,16 @@ def plan(sources=(), profile=None):
 
 
 def _directory(spec):
-    return Path.home() / ".grits" / "providers" / spec["id"] / spec["revision"]
+    # A previous base install can expose console scripts without their optional libraries.
+    key = "+".join([spec["revision"], *spec.get("extras", [])])
+    return Path.home() / ".grits" / "providers" / spec["id"] / key
+
+
+def _requirement(spec):
+    package = spec["package"]
+    if spec.get("extras"):
+        package += "[" + ",".join(spec["extras"]) + "]"
+    return f"{package} @ {spec['repository']}/archive/{spec['revision']}.zip"
 
 
 def _bin(folder, name):
@@ -67,7 +76,6 @@ def install(sources=(), profile=None):
                 )
             folder.mkdir(parents=True, exist_ok=False)
             venv.EnvBuilder(with_pip=True).create(folder)
-            archive = f"{spec['repository']}/archive/{spec['revision']}.zip"
             subprocess.run(
                 [
                     _bin(folder, "python"),
@@ -78,7 +86,7 @@ def install(sources=(), profile=None):
                     "--disable-pip-version-check",
                     "--no-input",
                     "install",
-                    f"{spec['package']} @ {archive}",
+                    _requirement(spec),
                 ],
                 check=True,
                 stdout=sys.stderr,
