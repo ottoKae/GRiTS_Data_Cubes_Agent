@@ -1,5 +1,12 @@
 # Changes
 
+## 0.1.0rc3
+
+* Query Landsat L2 red reflectance and NDVI, MSS L1 red DN, Black Marble A1–A4 radiance, Sentinel-3 SLSTR LST and six ERA5 hourly surface variables through the same Python, CLI and read-only MCP interface.
+* Discover supported variables from the registered archives. Combine explicitly selected NTL or S3 batches, with checks for overlapping observations and incompatible grids or processing.
+* Keep overpass phase, uncertainty, composite time bounds and missing analysis hours separate. The [point query guide](docs/USAGE.md#one-point-four-sources) explains coverage and monthly comparisons.
+* Exercise the four producers together with synthetic inputs. The bundled Shenzhen Bay flags and default MCP permissions are unchanged.
+
 ## 0.1.0rc2
 
 * Install the published extras for AEF, PlanetScope, night lights, PhenoCam, ERA5 and Sentinel-5P. These include the spatial libraries used by the AEF point and grid commands.

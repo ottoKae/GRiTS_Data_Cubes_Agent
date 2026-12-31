@@ -46,19 +46,19 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install ".[dev,native,s5p]"
+      - run: python -m pip install ".[dev,agent,native,s5p,landsat,ntl,s3,era5]"
       - name: Install the tested producer revisions
         shell: python
         run: |
           import subprocess, sys
           from grits_agent import GRiTS
-          specs = GRiTS.plan(["s1", "s2", "hls"])
+          specs = GRiTS.plan(["s1", "s2", "hls", "era5"])
           packages = [f"{p['repository']}/archive/{p['revision']}.zip" for p in specs]
           subprocess.run([sys.executable, "-m", "pip", "install", *packages], check=True)
-      - run: python -c "import grits_resolver, hlsgrits, s5p_grits, s1grits, s2grits"
+      - run: python -c "import grits_resolver, hlsgrits, s5p_grits, s1grits, s2grits, landsat_grits, nltgrits, s3_grits, era5grits, mcp"
       - name: Check AEF spatial commands in an isolated provider environment
         run: |
           grits install aef --apply
           grits run --command aef-grits-points aef -- --help
           grits run --command aef-grits-grid aef -- --help
-      - run: python -m pytest -q -p no:cacheprovider tests/test_producer_integration.py tests/test_native.py tests/test_exporters.py
+      - run: python -m pytest -q -p no:cacheprovider tests/test_producer_integration.py tests/test_native.py tests/test_exporters.py tests/test_point_series.py

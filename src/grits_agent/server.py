@@ -18,7 +18,7 @@ def _local_result(action, *args, **kwargs):
         data = action(*args, **kwargs)
         for group in data.get("series", {}).values():
             for row in group.get("records", []):
-                for key in ("id", "item", "scene", "track", "collection", "utc"):
+                for key in ("id", "item", "scene", "track", "collection", "utc", "start_utc", "end_utc"):
                     row.pop(key, None)
             if len(group.get("records", [])) > 250:
                 raise ValueError("Shorten the range")
@@ -43,7 +43,7 @@ def build_server(client: GRiTS):
 
     @server.tool(annotations=READ_ONLY, structured_output=True)
     def search_products(term: str = "", source: str | None = None) -> dict[str, Any]:
-        """Find GRiTS profiles by English term or ID. Omit both arguments to list all. Offline metadata only."""
+        """Find GRiTS profiles by term or ID. Use local_catalog, when available, for registered query keys."""
         return {"products": client.tools(term, source), "mode": "profiles"}
 
     @server.tool(annotations=READ_ONLY, structured_output=True)
@@ -103,7 +103,9 @@ def build_server(client: GRiTS):
             view: Literal["coverage", "compare", "records"] = "coverage",
         ) -> dict[str, Any]:
             """Read a WGS84 point from registered inputs, UTC dates [start, end). Omit variables for all. Width is in metres.
-            Specify tile or track if ambiguous. S5P returns one centre cell. Compare aligns accepted label months only."""
+            Use local_catalog for keys. S5P, S3, NTL, Landsat MSS and ERA5 sample a single cell or node.
+            Specify tile or track if ambiguous. Compare aligns accepted UTC label months only.
+            Inspect missing_hours for ERA5. Request at most 250 records per variable, e.g. ten days of hourly data."""
             action = {"coverage": client.coverage, "records": client.timeseries, "compare": client.compare}[
                 view
             ]

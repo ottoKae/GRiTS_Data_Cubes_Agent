@@ -295,6 +295,18 @@ def query(roots, aoi, start, end, requested, *, tile, track, root_map):
                 results["hls.ndvi"] = _hls(roots["hls"], aoi, start, end, tile)
             elif kind == "s5p":
                 results["s5p.no2"] = _s5p(roots["s5p"], aoi, start, end)
+            elif kind == "landsat":
+                from .landsat import read_landsat
+
+                results.update(read_landsat(roots[kind], aoi, start, end, requested, tile))
+            elif kind in ("ntl", "s3"):
+                from .geographic import read_batches
+
+                results.update(read_batches(kind, roots[kind], aoi, start, end, requested))
+            elif kind == "era5":
+                from .geographic import read_era5
+
+                results.update(read_era5(roots[kind], aoi, start, end, requested))
         except OutsideGrid:
             for key in requested:
                 if key.startswith(kind + "."):

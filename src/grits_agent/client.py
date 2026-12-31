@@ -10,8 +10,15 @@ from pathlib import Path
 from . import series
 from .manager import plan
 
-KINDS = ("case", "table", "s1", "s2", "scl", "hls", "s5p")
-NATIVE = {"s1.vv", "s1.vh", "s2.ndvi", "hls.ndvi", "s5p.no2"}
+KINDS = ("case", "table", "s1", "s2", "scl", "hls", "s5p", "landsat", "ntl", "s3", "era5")
+BATCHES = {"ntl", "s3"}
+FIXED = {
+    "s1": {"s1.vv", "s1.vh"},
+    "s2": {"s2.ndvi"},
+    "hls": {"hls.ndvi"},
+    "s5p": {"s5p.no2"},
+    "s3": {"s3.lst"},
+}
 
 
 def _local(path):
@@ -21,10 +28,17 @@ def _local(path):
 
 
 def _check(kind, path):
+    """Return supported query keys for this particular registration."""
+    if isinstance(path, tuple):
+        return set().union(*(_check(kind, item) for item in path))
     if kind == "s5p" and path.is_file() and path.suffix == ".parquet":
-        return
+        return FIXED[kind]
     if kind not in KINDS or not path.is_dir():
         raise ValueError("Unknown catalog kind or missing local directory")
+    if kind == "landsat":
+        from .landsat import stores
+
+        return set().union(*(keys for _, _, keys in stores(path)))
     if kind == "case":
         choices = list(series.FILES.values())
     elif kind == "hls":
@@ -33,6 +47,15 @@ def _check(kind, path):
         choices = ["series.csv" if kind == "table" else "catalog.parquet"]
     if not any((path / f).is_file() and (path / f).resolve() == path / f for f in choices):
         raise ValueError(f"Missing {kind} input. Expected one of {', '.join(choices)}")
+    if kind == "s3":
+        store = path / "cube.zarr"
+        if not store.is_dir() or store.resolve() != store:
+            raise ValueError("Expected the S3 batch containing cube.zarr")
+    if kind in ("ntl", "era5"):
+        from .geographic import catalog_keys
+
+        return catalog_keys(kind, path)
+    return FIXED.get(kind, set())
 
 
 def _day(text):
@@ -117,13 +140,22 @@ class GRiTS:
         self._index().mkdir(parents=True, exist_ok=True)
         return {"initialized": True}
 
-    def add(self, kind, root, *, old_roots=None):
+    def add(self, kind, root, *, old_roots=None, also=()):
         path = _local(root)
         _check(kind, path)
         folder = self._index()
         if not folder.is_dir():
             raise ValueError("Initialize this workspace first")
         info = {"root": str(path)}
+        if also:
+            if kind not in BATCHES or not isinstance(also, (list, tuple)):
+                raise ValueError("Only ntl and s3 accept a list of additional batches")
+            extra = [_local(p) for p in also]
+            if len({path, *extra}) != len(extra) + 1:
+                raise ValueError("Choose distinct batch roots")
+            for other in extra:
+                _check(kind, other)
+            info["also"] = list(map(str, extra))
         if old_roots is not None:
             if kind != "scl" or "s2" not in self._roots():
                 raise ValueError("Register s2 first, then specify former roots with scl")
@@ -150,32 +182,36 @@ class GRiTS:
             if entry.resolve() != entry:
                 raise ValueError("External index entry")
             if entry.is_file():
-                root = Path(json.loads(entry.read_text(encoding="utf-8"))["root"])
-                if not root.is_absolute() or _local(root) != root:
+                info = json.loads(entry.read_text(encoding="utf-8"))
+                paths = tuple(Path(p) for p in [info["root"], *info.get("also", [])])
+                if any(not p.is_absolute() or _local(p) != p for p in paths):
                     raise ValueError("Expected an absolute local registration")
-                roots[kind] = root
+                if len(set(paths)) != len(paths) or (len(paths) > 1 and kind not in BATCHES):
+                    raise ValueError("Invalid batch registration")
+                roots[kind] = paths if kind in BATCHES else paths[0]
         return roots
 
-    def catalog(self):
+    def _inventory(self):
         result = {}
         for kind, folder in self._roots().items():
             try:
-                _check(kind, folder)
-                result[kind] = "registered"
+                result[kind] = _check(kind, folder)
             except (ValueError, OSError):
-                result[kind] = "unavailable"
+                result[kind] = None
         return result
+
+    def catalog(self):
+        return {
+            k: "registered" if keys is not None else "unavailable" for k, keys in self._inventory().items()
+        }
 
     def available_variables(self):
         """List only variable names. A registration does not promise coverage."""
-        state = self.catalog()
-        result = {
-            v
-            for v in NATIVE
-            if state.get(v.split(".")[0]) == "registered"
-            and (v != "s2.ndvi" or state.get("scl") == "registered")
-        }
-        if state.get("table") == "registered":
+        state = self._inventory()
+        result = set().union(*(keys for keys in state.values() if keys))
+        if state.get("scl") is None:
+            result.discard("s2.ndvi")
+        if state.get("table") is not None:
             path = self._roots()["table"] / "series.csv"
             if path.stat().st_size > 32 * 1024**2:
                 raise ValueError("Expected a compact local series.csv")
@@ -227,14 +263,14 @@ class GRiTS:
         groups = {}
         if "table" in roots:
             groups = _table(roots["table"], aoi, start, end, variables)
-        requested = {v for v in variables if v in NATIVE and v.split(".")[0] in roots}
+        requested = set()
+        for kind in {v.split(".")[0] for v in variables} & roots.keys():
+            requested.update(_check(kind, roots[kind]).intersection(variables))
         if requested & groups.keys():
             raise ValueError("Both table and native archive match. Use separate workspaces.")
         if requested:
             from .native import query
 
-            for kind in {v.split(".")[0] for v in requested}:
-                _check(kind, roots[kind])
             root_map = {}
             if "s2.ndvi" in requested and "scl" in roots:
                 _check("scl", roots["scl"])
@@ -260,7 +296,7 @@ class GRiTS:
                 if not records
                 else "rejected"
                 if not accepted
-                else ("pass" if accepted == len(records) else "partial")
+                else ("pass" if accepted == len(records) and not group.get("missing_hours") else "partial")
             )
             group.update(
                 status=state, returned=len(records), accepted=accepted, rejected=len(records) - accepted

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "grits-data-cubes-agent"
-version = "0.1.0rc2"
+version = "0.1.0rc3"
 description = "One local client for GRiTS Data Cubes, with read-only tools for AI hosts"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -23,6 +23,16 @@ native = [
 s5p = [
     "s5p-grits @ https://github.com/ottoKae/S5P-GRiTS/archive/0b4a8de91c65dcaa0c9c698d3798c2e035f0393734bd32ff7772ca55bf305974.zip",
 ]
+landsat = [
+    "landsat-grits @ https://github.com/ottoKae/LandSat-GRiTS/archive/cdeaf71215f2581d243abfec9644150db4480509.zip",
+]
+ntl = [
+    "nltgrits @ https://github.com/ottoKae/NTL-GRiTS/archive/43279b0ed138eaae0efa5a1d73d57edbfc8a45ecae58d5fb6c538343bbaa8d42.zip",
+]
+s3 = [
+    "s3-grits @ https://github.com/ottoKae/S3-GRiTS/archive/a4e1d9ec00b914dc731be70ab30c75645d45dfdb.zip",
+]
+era5 = ["numpy>=2", "pyarrow>=18", "xarray>=2025.3", "zarr>=3.1,<4"]
 dev = ["pytest>=8", "jsonschema>=4.18", "ruff>=0.11"]
 
 [project.scripts]

@@ -48,6 +48,60 @@ grits --workspace study query --lon 5 --lat -2 --window-m 90 --start 2024-01-01 
 
 如只给坐标和日期，可省略 `--variables`。程序会尝试当前已登记的所有可查询变量。对上表还需传入精确的窗口宽度 90 米。原生投影栅格默认取包含点的单格。S1、S2 只在空间匹配唯一时自动选瓦片。多瓦片或多轨道时返回 `needs_selection` 和候选项，传入 `--tile` 或 `--track` 后重新查询。`outside_grid` 表示所选投影格网未覆盖完整窗口。
 
+## 一个坐标查四个来源
+
+准备好各工具已经写出的**本地归档**，把下面的四个目录占位符换成实际路径。读取器直接在原位置选取像元，可按需安装。只读 ERA5 地表分析数据时，无需另装下载客户端。
+
+```sh
+python -m pip install "grits-data-cubes-agent[landsat,ntl,s3,era5] @ https://github.com/ottoKae/GRiTS_Data_Cubes_Agent/archive/refs/heads/main.zip"
+grits init cubes
+grits --workspace cubes catalog add landsat TILE_DIRECTORY
+grits --workspace cubes catalog add ntl A2_BATCH
+grits --workspace cubes catalog add s3 SLSTR_BATCH
+grits --workspace cubes catalog add era5 ERA5_ROOT
+grits --workspace cubes catalog list
+grits --workspace cubes query --lon 113.971149 --lat 22.527422 --start 2025-12-01 --end 2026-01-01 --variables landsat.ndvi ntl.a2 s3.lst era5.t2m --coverage
+```
+
+先用 `catalog list` 确认本地能查哪些变量。省略 `--variables` 及其后的列表可以查询全部已登记变量。未指定宽度时，同一个 WGS84 坐标在各来源分别选中一个格元或格点。示例坐标对应的 ERA5 节点为东经 114°、北纬 22.5°。时间按 UTC 标签选择，包含开始日期，不含结束日期。这里读取自己的归档，公开深圳湾案例另有取样日历，安装包不含原生立方体。
+
+| 输入 | 登记位置 | 变量与时间口径 |
+| --- | --- | --- |
+| `landsat` | 单个 MGRS 瓦片目录，可含 `tm-l2/30m.zarr`、`etm-l2/30m.zarr`、`oli-l2/30m.zarr` 或 `mss-l1/60m.zarr`。也可登记其中一个 Zarr。保留旁边的提交清单和所引用的来源记录，建库结束后读取。 | `landsat.red` 为 L2 红光反射率，`landsat.ndvi` 为 L2 植被指数，均按景、无量纲。`landsat.mss_red_dn` 单独返回 MSS L1 中心像元的红光 DN。 |
+| `ntl` | NTL-GRiTS 原生 v3 批次，包含 `catalog.parquet` 和 `hNNvNN/cube.zarr`，每批对应一种 VNP46 Collection 002 产品。 | `ntl.a1` 日观测、`ntl.a2` 日校正、`ntl.a3` 月合成、`ntl.a4` 年合成，辐亮度单位为 nW cm⁻² sr⁻¹。用 `period_start` 和 `period_end_exclusive` 核对实际覆盖期。 |
+| `s3` | S3-GRiTS LST v2 批次，含 `catalog.parquet` 和 `cube.zarr`。 | `s3.lst` 为 0.01° 目标格元上的地表温度，单位 K。按过境开始时间筛选，保留昼夜、卫星及可用的不确定度（K）。像元采样时刻可能与过境开始时间不同。 |
+| `era5` | ERA5-GRiTS 根目录，需含 `catalog.parquet` 和位于该根目录内的地表分析数据。 | `era5.t2m` 气温、`era5.d2m` 露点温度（K），`era5.u10`、`era5.v10` 风速分量（m s⁻¹），`era5.sp` 地面气压、`era5.msl` 海平面气压（Pa），均为逐小时分析值。 |
+
+夜光或 S3 分批建库时，用下面两行替换上面的对应命令，**首次登记时**用 `--also` 逐一列出批次。Python 可用 `db.add("ntl", first, also=[second])`。遇到同产品重复周期、重复过境、格网不兼容或 S3 实测与模拟批次混用，程序会停止并提示检查。
+
+```sh
+grits --workspace cubes catalog add ntl A2_2024 --also A2_2025 --also A3_2025
+grits --workspace cubes catalog add s3 PASS_BATCH_1 --also PASS_BATCH_2
+```
+
+```python
+from grits_agent import GRiTS
+
+db = GRiTS("cubes")
+point = db.point(113.971149, 22.527422)
+dates = ("2025-12-01", "2026-01-01")
+variables = ["landsat.ndvi", "ntl.a2", "s3.lst", "era5.t2m"]
+
+print(db.coverage(point, *dates, variables)["series"])
+print(db.compare(point, *dates, variables))
+for key, series in db.timeseries(point, *dates, variables)["series"].items():
+    print(key, series["status"], series.get("unit"), series.get("records", [])[:2])
+```
+
+### 怎样理解返回结果
+
+* **Landsat。** 存储顺序为列、行。所需测量波段和两个 QA 波段都必须存在且有效，要求 `QA_RADSAT = 0`。L2 要求 `QA_PIXEL` 第 0–5 位均为零，先应用比例系数和偏移量，保留 [0, 1] 内的反射率。近红外与红光之和为正时逐像元计算 NDVI，再取窗口中位数。MSS 用第 0 位排除填充值，DN 不保证无云，也不能当作反射率。[USGS 质量标志](https://www.usgs.gov/landsat-missions/landsat-collection-2-quality-assessment-bands)
+* **夜光。** 取包含坐标的 15″ 原生像元。A1、A2 要求辐亮度有限且非负，夜间、确定晴空、云掩膜质量中等及以上，排除阴影、卷云和冰雪。A1 还要求 `QF_DNB = 0`。A2 仅取直接反演值，强制质量标志和积雪标志均须为零。A3、A4 取无雪全角度合成，要求质量标志为零，观测数为正且不为填充值。按产品标签筛选，年合成只计入标签所在的月份。[NASA Black Marble](https://viirsland.gsfc.nasa.gov/Products/NASA/BlackMarble.html)
+* **SLSTR。** `uncovered` 单列没有覆盖该格元的过境次数。已覆盖但未通过原工具有效掩膜的记录保留空值。解释前检查 `synthetic`、昼夜标记 `phase` 和不确定度 `uncertainty_k`。
+* **ERA5。** 先在全球 0.25° 格网上选最近节点，再核对当前归档是否包含该节点。等距时优先选全球行号较小、再列号较小的节点。`expected_hours` 是查询区间的总小时数，`missing_hours` 统计缺少时间戳的小时。已有时间戳但值非有限时计入不合格。重复小时会报错。缺失时段不插值。
+
+`--coverage` 只返回覆盖统计。`--compare` 按 UTC 标签比较合格月份，`shared` 为交集，`union` 为并集。每个来源当月只需一个合格标签就能计入交集，因此观测日期可能不同，小时记录也可能不完整。从月中开始可能排除标在月初的合成值。S3 地表温度和 ERA5 的 2 米气温应分别解读。
+
 ## 原生格网
 
 在本仓库根目录为客户端环境安装可选读取器。选项 `native` 包含固定版本的 S1/S2 读取器和 HLS 栅格依赖，`s5p` 添加 S5P 库。各工具通过 `grits install` 创建的命令行环境单独维护。下方仅登记自己持有的数据，按实际位置替换路径。
@@ -76,7 +130,7 @@ grits --workspace cubes query --lon 113.971149 --lat 22.527422 --window-m 270 --
 | `hls.ndvi` | 30 米月合成，含 NDVI、valid_obs、data_source。核对有效观测阈值、来源标志和 NDVI 范围 | 原有月合成，无量纲 |
 | `s5p.no2` | OFFL 对流层柱浓度。无论指定多宽都读取中心所在的一个 0.01° 格元。可登记数据目录中的清单文件或含 catalog.parquet 的目录。保留有效零值和负值 | 按次过境，mol m⁻² |
 
-投影栅格宽度为零时选中包含点的格元。其他宽度必须在所选每种格网上对应奇数个像元，每边至多 101 个。窗口以选中的格元为中心，跨越瓦片时停止。比较前核对返回的实际外边界。有效像元至少达到 80% 时才报告中位数。HLS 月度立方体和案例中按月汇总的逐景中位数采用不同口径。
+S1、S2、HLS 和 Landsat L2 的窗口宽度为零时选中包含点的格元。其他宽度必须在所选每种格网上对应奇数个像元，每边至多 101 个。窗口以选中的格元为中心，跨越瓦片时停止。比较前核对返回的实际外边界。有效像元至少达到 80% 时才报告中位数。HLS 月度立方体和案例中按月汇总的逐景中位数采用不同口径。
 
 ```python
 from grits_agent import GRiTS
