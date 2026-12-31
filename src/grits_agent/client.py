@@ -1,0 +1,302 @@
+"""Local GRiTS workspace and queries shared by Python, the CLI and MCP."""
+
+import csv
+import json
+import math
+import re
+from datetime import date
+from pathlib import Path
+
+from . import series
+from .manager import plan
+
+KINDS = ("case", "table", "s1", "s2", "scl", "hls", "s5p")
+NATIVE = {"s1.vv", "s1.vh", "s2.ndvi", "hls.ndvi", "s5p.no2"}
+
+
+def _local(path):
+    if str(path).startswith(("//", "\\\\")):
+        raise ValueError("Choose a local path")
+    return Path(path).expanduser().resolve()
+
+
+def _check(kind, path):
+    if kind == "s5p" and path.is_file() and path.suffix == ".parquet":
+        return
+    if kind not in KINDS or not path.is_dir():
+        raise ValueError("Unknown catalog kind or missing local directory")
+    if kind == "case":
+        choices = list(series.FILES.values())
+    elif kind == "hls":
+        choices = ["zarr.json", ".zgroup"]
+    else:
+        choices = ["series.csv" if kind == "table" else "catalog.parquet"]
+    if not any((path / f).is_file() and (path / f).resolve() == path / f for f in choices):
+        raise ValueError(f"Missing {kind} input. Expected one of {', '.join(choices)}")
+
+
+def _day(text):
+    parsed = date.fromisoformat(text)
+    if parsed.isoformat() != text:
+        raise ValueError("Use YYYY-MM-DD")
+    return text
+
+
+def _table(root, aoi, start, end, variables):
+    """Read pre-reduced samples at their declared centre and physical footprint."""
+    path = root / "series.csv"
+    if path.resolve() != path or path.stat().st_size > 32 * 1024**2:
+        raise ValueError("Expected a compact local series.csv")
+    found = {}
+    seen = set()
+    with path.open(encoding="utf-8-sig", newline="") as f:
+        for row in csv.DictReader(f):
+            key = row["variable"]
+            if key not in variables:
+                continue
+            if GRiTS.point(float(row["lon"]), float(row["lat"]), int(row["window_m"])) != aoi:
+                continue
+            group = found.setdefault(key, {"unit": row["unit"], "support": row["support"], "records": []})
+            if (
+                not group["unit"]
+                or not group["support"]
+                or (group["unit"], group["support"]) != (row["unit"], row["support"])
+            ):
+                raise ValueError("Inconsistent measurement units or support")
+            stamp = _day(row["date"])
+            if not start <= stamp < end:
+                continue
+            identity = (key, stamp, row["id"])
+            if not row["id"] or identity in seen:
+                raise ValueError("Missing or duplicate local record ID")
+            seen.add(identity)
+            count, total = int(row["valid"]), int(row["total"])
+            value = float(row["value"]) if row["value"] else None
+            if (
+                not 0 <= count <= total
+                or total <= 0
+                or (value is not None and (count == 0 or not math.isfinite(value)))
+            ):
+                raise ValueError("Inconsistent observation or coverage")
+            group["records"].append(
+                {"date": stamp, "id": row["id"], "valid": count, "total": total, "value": value}
+            )
+    return found
+
+
+class GRiTS:
+    """Open a workspace explicitly. With no workspace, only public and synthetic data are available."""
+
+    def __init__(self, workspace=None):
+        self.workspace = _local(workspace) if workspace is not None else None
+
+    tools = staticmethod(series.tools)
+    shenzhen = staticmethod(series.shenzhen)
+    plan = staticmethod(plan)
+
+    @staticmethod
+    def point(lon, lat, window_m=0):
+        if (
+            not all(type(v) in (int, float) for v in (lon, lat))
+            or not (-180 <= lon <= 180 and -90 <= lat <= 90)
+            or type(window_m) is not int
+            or not 0 <= window_m <= 100_000
+        ):
+            raise ValueError("Expected WGS84 longitude, latitude and a nonnegative integer width in metres")
+        return {"lon": lon, "lat": lat, "window_m": window_m}
+
+    def _index(self):
+        if self.workspace is None:
+            raise ValueError("Choose a workspace explicitly")
+        folder = self.workspace / ".grits"
+        if folder.resolve() != folder:
+            raise ValueError("The index must be inside the workspace")
+        return folder
+
+    def init(self):
+        self._index().mkdir(parents=True, exist_ok=True)
+        return {"initialized": True}
+
+    def add(self, kind, root, *, old_roots=None):
+        path = _local(root)
+        _check(kind, path)
+        folder = self._index()
+        if not folder.is_dir():
+            raise ValueError("Initialize this workspace first")
+        info = {"root": str(path)}
+        if old_roots is not None:
+            if kind != "scl" or "s2" not in self._roots():
+                raise ValueError("Register s2 first, then specify former roots with scl")
+            binding = json.loads((path / "companion.json").read_text(encoding="utf-8"))["binding"]
+            if list(old_roots) != [binding["spectral_root"], binding["quality_root"]]:
+                raise ValueError("Former roots must exactly match the published S2/SCL binding")
+            info["old_roots"] = list(old_roots)
+        target = folder / (kind + ".json")
+        if target.exists() or target.is_symlink():
+            raise ValueError("This kind already has a registration. Select another workspace.")
+        with target.open("x", encoding="utf-8") as f:
+            json.dump(info, f, ensure_ascii=False)
+        return {"registered": kind}
+
+    def _roots(self):
+        if self.workspace is None:
+            return {}
+        folder = self._index()
+        if not folder.is_dir():
+            raise ValueError("Missing workspace index")
+        roots = {}
+        for kind in KINDS:
+            entry = folder / (kind + ".json")
+            if entry.resolve() != entry:
+                raise ValueError("External index entry")
+            if entry.is_file():
+                root = Path(json.loads(entry.read_text(encoding="utf-8"))["root"])
+                if not root.is_absolute() or _local(root) != root:
+                    raise ValueError("Expected an absolute local registration")
+                roots[kind] = root
+        return roots
+
+    def catalog(self):
+        result = {}
+        for kind, folder in self._roots().items():
+            try:
+                _check(kind, folder)
+                result[kind] = "registered"
+            except (ValueError, OSError):
+                result[kind] = "unavailable"
+        return result
+
+    def available_variables(self):
+        """List only variable names. A registration does not promise coverage."""
+        state = self.catalog()
+        result = {
+            v
+            for v in NATIVE
+            if state.get(v.split(".")[0]) == "registered"
+            and (v != "s2.ndvi" or state.get("scl") == "registered")
+        }
+        if state.get("table") == "registered":
+            path = self._roots()["table"] / "series.csv"
+            if path.stat().st_size > 32 * 1024**2:
+                raise ValueError("Expected a compact local series.csv")
+            valid = {p["id"] for p in self.tools()}
+            with path.open(encoding="utf-8-sig", newline="") as f:
+                for row in csv.DictReader(f):
+                    key = row["variable"]
+                    if re.fullmatch(r"[a-z0-9-]+\.[a-zA-Z0-9_-]{1,64}", key) and key.split(".")[0] in valid:
+                        result.add(key)
+        return sorted(result)
+
+    def case(self, *, mode="synthetic", month=None, source=None, details=False, overlap=None):
+        if mode == "synthetic":
+            inputs = series.synthetic()
+        elif mode == "local":
+            root = self._roots().get("case")
+            if root is None:
+                raise ValueError("No case exports registered")
+            inputs = series.local_inputs(root)
+        else:
+            raise ValueError("Choose synthetic or local")
+        if overlap is not None:
+            if month or source or details:
+                raise ValueError("Use overlap separately")
+            return series.overlap(inputs, overlap, mode=mode)
+        if source and source not in series.SERIES:
+            raise ValueError("Select a time series or omit source for all coverage checks")
+        return series.report(inputs, mode=mode, month=month, source=source, details=details)
+
+    def timeseries(self, aoi, start, end, variables=None, *, tile=None, track=None):
+        """Keep each measurement separate and select UTC labels in [start, end)."""
+        aoi = self.point(**aoi)
+        if _day(start) >= _day(end):
+            raise ValueError("Start must precede the exclusive end")
+        if variables is None:
+            variables = self.available_variables()
+        ids = {p["id"] for p in self.tools()}
+        if (
+            not isinstance(variables, (tuple, list))
+            or not 1 <= len(variables) <= 32
+            or len(set(variables)) != len(variables)
+            or any(
+                not re.fullmatch(r"[a-z0-9-]+\.[a-zA-Z0-9_-]{1,64}", v) or v.split(".")[0] not in ids
+                for v in variables
+            )
+        ):
+            raise ValueError("Choose distinct source.variable names from registered products")
+        roots = self._roots()
+        groups = {}
+        if "table" in roots:
+            groups = _table(roots["table"], aoi, start, end, variables)
+        requested = {v for v in variables if v in NATIVE and v.split(".")[0] in roots}
+        if requested & groups.keys():
+            raise ValueError("Both table and native archive match. Use separate workspaces.")
+        if requested:
+            from .native import query
+
+            for kind in {v.split(".")[0] for v in requested}:
+                _check(kind, roots[kind])
+            root_map = {}
+            if "s2.ndvi" in requested and "scl" in roots:
+                _check("scl", roots["scl"])
+                entry = json.loads((self._index() / "scl.json").read_text(encoding="utf-8"))
+                if "old_roots" in entry:
+                    root_map = {
+                        _local(old): roots[k]
+                        for old, k in zip(entry["old_roots"], ("s2", "scl"), strict=True)
+                    }
+            groups.update(query(roots, aoi, start, end, requested, tile=tile, track=track, root_map=root_map))
+        for key in variables:
+            group = groups.get(key)
+            if group is None:
+                groups[key] = {"status": "missing_input"}
+                continue
+            if group.get("status") in ("needs_selection", "outside_grid"):
+                continue
+            records = group["records"]
+            records.sort(key=lambda r: r["date"])
+            accepted = sum(r["value"] is not None for r in records)
+            state = (
+                "no_record"
+                if not records
+                else "rejected"
+                if not accepted
+                else ("pass" if accepted == len(records) else "partial")
+            )
+            group.update(
+                status=state, returned=len(records), accepted=accepted, rejected=len(records) - accepted
+            )
+        return {"mode": "local", "aoi": aoi, "start": start, "end_exclusive": end, "series": groups}
+
+    def coverage(self, aoi, start, end, variables=None, **kwargs):
+        result = self.timeseries(aoi, start, end, variables, **kwargs)
+        for item in result["series"].values():
+            item.pop("records", None)
+        return result
+
+    def compare(self, aoi, start, end, variables=None, **kwargs):
+        """Compare UTC months of accepted labels without combining values or changing grids."""
+        if variables is None:
+            variables = self.available_variables()
+        if len(variables) < 2:
+            raise ValueError("Choose at least two series")
+        result = self.timeseries(aoi, start, end, variables, **kwargs)
+        groups = result["series"]
+        missing = [name for name, item in groups.items() if item["status"] == "missing_input"]
+        passed = []
+        for item in groups.values():
+            if "records" in item:
+                months = {r["date"][:7] for r in item.pop("records") if r["value"] is not None}
+                item["pass_months"] = sorted(months)
+                passed.append(months)
+        if any(item["status"] == "needs_selection" for item in groups.values()):
+            return dict(result, status="needs_selection")
+        if missing:
+            return dict(result, status="missing_input", missing=missing)
+        if any(item["status"] == "outside_grid" for item in groups.values()):
+            return dict(result, status="outside_grid")
+        return dict(
+            result,
+            rule="At least one accepted label per UTC month in the requested range",
+            shared=sorted(set.intersection(*passed)),
+            union=sorted(set.union(*passed)),
+        )

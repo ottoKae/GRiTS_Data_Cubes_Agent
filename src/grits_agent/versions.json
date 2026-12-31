@@ -1,0 +1,116 @@
+{
+  "s1": {
+    "package": "s1grits",
+    "version": "4.1.1",
+    "revision": "37370cec3c50bcfae5602a96183707805614f59a",
+    "python": ">=3.12,<3.13",
+    "commands": [
+      "s1grits"
+    ]
+  },
+  "s2": {
+    "package": "s2grits",
+    "version": "0.2.1",
+    "revision": "754c790aadcf85837e5a3ba363db3738accc6456",
+    "python": ">=3.12,<3.13",
+    "commands": [
+      "s2grits"
+    ]
+  },
+  "landsat": {
+    "package": "landsat-grits",
+    "version": "0.2.0b2",
+    "revision": "cdeaf71215f2581d243abfec9644150db4480509",
+    "python": ">=3.12,<3.14",
+    "commands": [
+      "landsat-grits"
+    ]
+  },
+  "hls": {
+    "package": "hls-grits",
+    "version": "0.2.1",
+    "revision": "aae9c8a207deecc91186d3bba954a96a727d0c9e",
+    "python": ">=3.12",
+    "commands": [
+      "hlsgrits"
+    ]
+  },
+  "ps": {
+    "package": "psgrits",
+    "version": "0.1.1",
+    "revision": "159c0ad4e586df95da3ac848634d77dd7d925c12",
+    "python": ">=3.12",
+    "commands": [
+      "psgrits"
+    ]
+  },
+  "s3": {
+    "package": "s3-grits",
+    "version": "0.1.0rc2",
+    "revision": "a4e1d9ec00b914dc731be70ab30c75645d45dfdb",
+    "python": ">=3.11",
+    "commands": [
+      "s3-grits"
+    ]
+  },
+  "era5": {
+    "package": "era5grits",
+    "version": "1.0.2",
+    "revision": "28fa7a3c8035e7fc8960fa4de3bbd1d5ea81a00a",
+    "python": ">=3.12",
+    "commands": [
+      "era5grits"
+    ]
+  },
+  "ntl": {
+    "package": "nltgrits",
+    "version": "0.1.1",
+    "revision": "43279b0ed138eaae0efa5a1d73d57edbfc8a45ecae58d5fb6c538343bbaa8d42",
+    "python": ">=3.12",
+    "commands": [
+      "nltgrits"
+    ]
+  },
+  "s5p": {
+    "package": "s5p-grits",
+    "version": "0.1.0rc7",
+    "revision": "0b4a8de91c65dcaa0c9c698d3798c2e035f0393734bd32ff7772ca55bf305974",
+    "python": ">=3.11",
+    "commands": [
+      "s5p-grits"
+    ]
+  },
+  "phenocam": {
+    "package": "phenocam-grits",
+    "version": "0.1.0rc4",
+    "revision": "8d465142894a9196d3ce643def886fd305484b5d",
+    "python": ">=3.11",
+    "commands": [
+      "phenocam-grits"
+    ]
+  },
+  "lidar": {
+    "package": "lidar-grits",
+    "version": "0.1.1",
+    "revision": "5274445f0b4aa08b0e1230d0b450efe0abceb6e4295342fdea51468df07d0db6",
+    "python": ">=3.10",
+    "commands": [
+      "lidar-grits",
+      "gedi-grits"
+    ]
+  },
+  "aef": {
+    "package": "aef-grits",
+    "version": "0.2.1",
+    "revision": "8a9bd64356cd28fcf933da8541b3d2c89a3f1c33",
+    "python": ">=3.10",
+    "commands": [
+      "aef-grits-doctor",
+      "aef-grits-points",
+      "aef-grits-grid",
+      "aef-grits-storage-check",
+      "aef-grits-benchmark-summary",
+      "aef-grits-auth"
+    ]
+  }
+}

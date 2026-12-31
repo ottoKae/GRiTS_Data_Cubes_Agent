@@ -1,0 +1,5 @@
+interface:
+  display_name: "GRiTS Agent"
+  short_description: "Explore local Earth observation time series"
+  brand_color: "#117971"
+  default_prompt: "Use $grits-agent to check how many months HLS adds to the Shenzhen Bay S2 sample and explain the gaps."

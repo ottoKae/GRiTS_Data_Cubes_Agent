@@ -1,0 +1,150 @@
+"""Command line for local GRiTS workflows."""
+
+import argparse
+import json
+import subprocess
+import sys
+from importlib.metadata import PackageNotFoundError, version
+from pathlib import Path
+
+from . import GRiTS, manager, series
+from .client import KINDS
+
+
+def parser():
+    p = argparse.ArgumentParser(
+        prog="grits", description="Explore GRiTS Data Cubes and query registered data."
+    )
+    try:
+        release = version("grits-data-cubes-agent")
+    except PackageNotFoundError:
+        release = "source checkout"
+    p.add_argument("--version", action="version", version=release)
+    p.add_argument("--workspace", type=Path, help="Explicit workspace (no automatic discovery)")
+    sub = p.add_subparsers(dest="action", required=True)
+
+    lookup = sub.add_parser("tools", help="Search product profiles offline")
+    lookup.add_argument("term", nargs="?", default="")
+    lookup.add_argument("--source")
+    bay = sub.add_parser("shenzhen", help="Count 2017–2025 UTC months from the published S2/HLS flags")
+    bay.add_argument("--start", default="2017-01")
+    bay.add_argument("--stop", default="2026-01", help="Exclusive YYYY-MM")
+    bay.add_argument("--details", action="store_true")
+
+    case = sub.add_parser("series", help="Read synthetic or local Shenzhen Bay case exports")
+    origin = case.add_mutually_exclusive_group(required=True)
+    origin.add_argument("--demo", action="store_true", help="Two synthetic months")
+    origin.add_argument("--local", action="store_true", help="Explicitly registered case exports")
+    origin.add_argument("--input", type=Path, help="Directory containing case exports")
+    case.add_argument("--month")
+    case.add_argument("--source", choices=series.SERIES)
+    case.add_argument("--records", action="store_true")
+    case.add_argument("--overlap", nargs="+", choices=series.MONTHLY)
+
+    install = sub.add_parser(
+        "install", help="Plan isolated provider installs. Only --apply installs software."
+    )
+    install.add_argument("sources", nargs="*")
+    install.add_argument("--profile", choices=[*manager.PROFILES, "all"])
+    install.add_argument("--apply", action="store_true")
+    run = sub.add_parser("run", help="Invoke a provider explicitly. Its own permissions and charges apply.")
+    run.add_argument(
+        "--command", help="Executable from the plan, required for providers with several commands"
+    )
+    run.add_argument("source")
+    run.add_argument("args", nargs=argparse.REMAINDER)
+
+    sub.add_parser("init", help="Initialize a local workspace").add_argument("folder", type=Path)
+    catalog = sub.add_parser("catalog", help="Inspect or register local inputs")
+    operations = catalog.add_subparsers(dest="operation", required=True)
+    operations.add_parser("list")
+    add = operations.add_parser("add")
+    add.add_argument("kind", choices=KINDS)
+    add.add_argument("root", type=Path)
+    add.add_argument("--old-roots", nargs=2, metavar=("OLD_S2", "OLD_SCL"), help="Relocated scl only")
+
+    query = sub.add_parser("query", help="Query registered series by a point and a UTC date range")
+    query.add_argument("--lon", required=True, type=float)
+    query.add_argument("--lat", required=True, type=float)
+    query.add_argument(
+        "--window-m", default=0, type=int, help="Full window width in metres, zero for one cell"
+    )
+    query.add_argument("--start", required=True, help="Inclusive YYYY-MM-DD")
+    query.add_argument("--end", required=True, help="Exclusive YYYY-MM-DD")
+    query.add_argument(
+        "--variables", nargs="+", help="Specific source.variable keys. Defaults to all registered variables."
+    )
+    query.add_argument("--tile")
+    query.add_argument("--track")
+    detail = query.add_mutually_exclusive_group()
+    detail.add_argument("--compare", action="store_true", help="Compare UTC months of accepted labels")
+    detail.add_argument("--coverage", action="store_true", help="Omit records")
+    sub.add_parser("mcp", help="Serve read-only tools over stdio (built-in examples by default)")
+    return p
+
+
+def dispatch(args):
+    client = GRiTS(args.workspace)
+    match args.action:
+        case "tools":
+            return client.tools(args.term, args.source)
+        case "shenzhen":
+            return client.shenzhen(args.start, args.stop, details=args.details)
+        case "series":
+            if args.input is None:
+                return client.case(
+                    mode="synthetic" if args.demo else "local",
+                    month=args.month,
+                    source=args.source,
+                    details=args.records,
+                    overlap=args.overlap,
+                )
+            data = series.local_inputs(args.input)
+            if args.overlap:
+                if args.month or args.source or args.records:
+                    raise ValueError("Use overlap separately")
+                return series.overlap(data, args.overlap, mode="local")
+            return series.report(
+                data, mode="local", month=args.month, source=args.source, details=args.records
+            )
+        case "install":
+            action = manager.install if args.apply else manager.plan
+            return action(args.sources, args.profile)
+        case "run":
+            raise SystemExit(manager.run(args.source, args.command, args.args))
+        case "init":
+            return GRiTS(args.folder).init()
+        case "catalog":
+            if args.operation == "list":
+                return {"inputs": client.catalog(), "variables": client.available_variables()}
+            return client.add(args.kind, args.root, old_roots=args.old_roots)
+        case "query":
+            if client.workspace is None:
+                raise ValueError("Pass --workspace before query")
+            action = (
+                client.compare if args.compare else client.coverage if args.coverage else client.timeseries
+            )
+            return action(
+                client.point(args.lon, args.lat, args.window_m),
+                args.start,
+                args.end,
+                args.variables,
+                tile=args.tile,
+                track=args.track,
+            )
+        case "mcp":
+            from .server import build_server
+
+            build_server(client).run(transport="stdio")
+
+
+def main(argv=None):
+    args = parser().parse_args(argv)
+    try:
+        result = dispatch(args)
+        if result is not None:
+            print(json.dumps(result, allow_nan=False, indent=2))
+    except ImportError as exc:
+        sys.exit(f"Missing optional dependency {exc.name}. See the agent, native or s5p extras.")
+    except (OSError, KeyError, TypeError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:
+        sys.exit(f"grits: {exc}")

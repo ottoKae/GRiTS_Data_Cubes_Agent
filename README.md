@@ -1,0 +1,181 @@
+<p align="center">
+  <img src="assets/grits-data-cubes.svg" width="313" alt="GRiTS Data Cubes">
+</p>
+<h1 align="center">GRiTS Agent</h1>
+<p align="center">
+  <strong>One installation for exploring Earth observations across space and time</strong><br>
+  <em>Gridded Time Series · Python · CLI · MCP</em>
+</p>
+<p align="center">
+  <a href="pyproject.toml"><img src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&amp;logoColor=white" width="95" alt="Python 3.12"></a>
+  <a href="#ai-agent"><img src="https://img.shields.io/badge/MCP-read--only-117971" width="99" alt="MCP read-only"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GRiTS%20NC-355977" width="113" alt="Noncommercial"></a>
+</p>
+
+<p align="center"><a href="README.zh-CN.md">简体中文</a> · <strong>English</strong></p>
+
+<p align="center"><a href="#shenzhen-bay-time-series">Shenzhen Bay</a> · <a href="#choose-a-data-tool">12 tools</a> · <a href="#quick-start">Quick start</a> · <a href="#ai-agent">AI Agent</a> · <a href="docs/specification/README.md">Specification</a> · <a href="docs/LICENSING.md">Noncommercial use</a></p>
+
+🛰️ **Find a product.** Search 12 independently maintained tools. Install just the ones you need from one command line.<br>
+📦 **Read a time series.** Start with the published Shenzhen Bay calendar or point GRiTS at your own local cubes.
+
+## Shenzhen Bay time series
+
+**Shenzhen Bay through 12 tools.** Landsat shows the coastline on selected dates from 1973 to 2025. Follow the crosshair through 108 months in 2017–2025. The S2 sample yielded NDVI in 58 months. HLS added 31 more, bringing the total to **89 months** with at least one usable reading.
+
+<p align="center">
+  <a href="assets/shenzhen-series.png">
+    <picture>
+      <source media="(max-width: 600px)" srcset="assets/shenzhen-series-mobile.png">
+      <img src="assets/shenzhen-series.png" width="100%" alt="Landsat views of Shenzhen Bay and eight time series. S2 and HLS together cover 89 months. Below are 23 PlanetScope selections, GEDI and ATL08 observation days, and a PhenoCam check with no station in the view.">
+    </picture>
+  </a>
+</p>
+
+**Legend**　The crosshair marks a 270 m square. The NDVI rows share a scale. They are summarized separately because HLS also uses Sentinel-2 imagery. The last four rows sample days 1–5 of each month on their respective grids. A cross below a plot marks a rejected sample. An open circle marks a month with no record.
+
+**Coverage**　Eleven tools contributed observations, reanalysis data or sample counts. The lower panels count selected PlanetScope scenes in 2025 and days with laser observations in 2021 by month. The PhenoCam inventory has no station inside the 15.36 km square.
+
+[All 12 checks](docs/SHENZHEN.md) · [Three maps of the patch](docs/SHENZHEN.md#inside-the-270-m-square) · [Offline notebook](examples/shenzhen_bay.ipynb) · [Full size](assets/shenzhen-series.png)
+
+USGS Landsat. NASA OPERA, HLS, Black Marble and lidar products. Planet Labs scene selection and PhenoCam Network sites. Contains modified Copernicus Sentinel data 2017–2025 and modified Copernicus Climate Change Service information 2017–2025. The AlphaEarth Foundations Satellite Embedding dataset is produced by Google and Google DeepMind. [Sources and credits](docs/SHENZHEN.md#credits)
+
+## How GRiTS Agent works
+
+```mermaid
+flowchart TD
+    A["AI assistant"] -->|"Read-only MCP"| G["GRiTS Agent"]
+    B["Python or CLI"] --> G
+    G --> P["Tool registry"]
+    G --> Q["Point and dates"]
+    P -. "Install via CLI" .-> R["Provider repos"]
+    R -. "Build locally" .-> L[("Data cubes")]
+    Q --> F["Grid and QC checks"]
+    F --> V["Series by source"]
+    F ---|"Read"| L
+    classDef hub fill:#ffede0,stroke:#d96916,color:#5b2d00,stroke-width:2px
+    classDef read fill:#e6f5f4,stroke:#14857d,color:#114640
+    classDef build fill:#eaf2fc,stroke:#426ba6,color:#172f56
+    class G hub
+    class Q,F,V read
+    class P,R,L build
+```
+
+Solid arrows show queries and data flow. Dashed arrows require a separate action by the user. Each provider builds its own data cube. GRiTS Agent reads supported archives in place and keeps the original units, quality checks and observation times.
+
+| Task | Available in this version |
+| --- | --- |
+| Choose and install tools | 12 product profiles, seven task profiles and an isolated environment per selected tool |
+| Check the published example | 108 monthly S2 and HLS flags per source. No account, imagery or AI model required |
+| Read native archives | S1 monthly VV/VH, S2 scene NDVI with matching SCL, HLS monthly NDVI and S5P OFFL tropospheric NO₂ |
+| Bring other series | Register a [small table](docs/USAGE.md#bring-a-table) with explicit units, spatial support, validity counts and dates |
+
+[How to add a provider](docs/specification/README.md) · [Archive of the original S1/S2 reader](https://github.com/ottoKae/GRiTS-Resolver)
+
+## Choose a data tool
+
+Each of the 12 tools works on its own. Choose a variable, time scale and spatial unit, then follow the project link for access requirements and examples.
+
+[Data Cube Specification v0.1 draft](docs/specification/README.md) · [Machine-readable directory](src/grits_agent/tools.json)
+
+[Imagery](#surface-imagery) · [Environment](#temperature-and-environment) · [Land features](#phenology-height-and-embeddings)
+
+### Surface imagery
+
+| Tool and task | Data, grid and access |
+| --- | --- |
+| [S1-GRiTS](https://github.com/ottoKae/S1-GRiTS/blob/main/README.md)<br>Radar | Group OPERA RTC-S1 by MGRS tile and track. Read scene or monthly VV and VH from Zarr. Public ASF access. |
+| [S2-GRiTS](https://github.com/ottoKae/S2-GRiTS/blob/main/README.md)<br>Multispectral scenes | Sentinel-2 L2A by MGRS tile. Keep 10, 20 and 60 m groups and SCL in Zarr. Earth Search needs no login. |
+| [LandSat-GRiTS](https://github.com/ottoKae/LandSat-GRiTS/blob/main/README.md)<br>Long image records | Archive Landsat scenes in Zarr by MGRS extent. Distinguish 60 m MSS L1 from 30 m multispectral L2. Planetary Computer is available. Optional AWS access may incur fees. |
+| [HLS-GRiTS](https://github.com/ottoKae/HLS-GRiTS/blob/main/README.md)<br>Harmonized optical data | NASA HLS L30 and S30 harmonize Landsat and Sentinel-2 at 30 m. Read MGRS scenes or monthly composites as GeoTIFF or Zarr. Earthdata Login required. |
+| [PS-GRiTS](https://github.com/ottoKae/PS-GRiTS/blob/main/README_EN.md)<br>PlanetScope | Archive PSScene TIFFs by acquisition and Basemaps by period and native quad. Planet credentials are required. Check licenses and quotas. |
+
+### Temperature and environment
+
+| Tool and task | Data, grid and access |
+| --- | --- |
+| [S3-GRiTS](https://github.com/ottoKae/S3-GRiTS/blob/main/README.md)<br>Surface temperature | Track Sentinel-3 SLSTR by pass. Keep ~1 km swath records in Parquet and 0.01° target cells in Zarr. Anonymous Planetary Computer downloads. |
+| [ERA5-GRiTS](https://github.com/ottoKae/ERA5-GRiTS/blob/main/README_EN.md)<br>Hourly weather | Read ERA5 reanalysis from NSF NCAR GDEX at 0.25° in Zarr. Query 2 m air temperature or wind by UTC hour. No CDS account required. |
+| [NTL-GRiTS](https://github.com/ottoKae/NTL-GRiTS/blob/main/README.md)<br>Nighttime lights | Keep NASA Black Marble A1–A4 on the native 15″ grid in Zarr. Choose daily at-sensor or corrected radiance, monthly or annual composites. Earthdata Login for downloads. |
+| [S5P-GRiTS](https://github.com/ottoKae/S5P-GRiTS/blob/main/README.md)<br>Atmosphere and clouds | Archive Sentinel-5P L3 passes as 1° windows in Zarr with 0.01° sampling. NO₂, SO₂, CO, absorbing aerosol index and cloud fraction. Requires an authorized Earth Engine project. |
+
+### Phenology, height and embeddings
+
+| Tool and task | Data, grid and access |
+| --- | --- |
+| [PhenoCam-GRiTS](https://github.com/ottoKae/PhenoCam-GRiTS/blob/main/README.md)<br>Ground phenology | Follow daily greenness by site, camera view and ROI. Link photos and masks. Network is open. Protected ORNL files require Earthdata Login. |
+| [LiDAR-GRiTS](https://github.com/ottoKae/LiDAR-GRiTS/blob/main/README.md)<br>Canopy and terrain | Select by MGRS. Keep GEDI footprints, ATL08 segments and GLAS shots in annual GeoParquet. Public CMR search, Earthdata Login for downloads. |
+| [AEF-GRiTS](https://github.com/ottoKae/AEF-GRiTS/blob/main/README.md)<br>Surface features | Google Satellite Embedding V1 encodes 64 features per 10 m UTM pixel per year. Use Parquet points or Zarr and GeoTIFF grids. Requires an authorized Earth Engine project for retrieval. |
+
+## Data cube structure
+
+A raster observation has a time label, a row and a column on a declared grid. Sensor-specific axes such as track and band stay with the source. A station, a laser footprint and a weather node retain their own geometry. A shared coordinate can select all three without making them the same area.
+
+| Reference | Window at the Shenzhen Bay point | Time label |
+| --- | --- | --- |
+| S1 · MGRS 49QHE, ascending track 11 | 9 × 9 cells at 30 m | Calendar month |
+| S2 · same MGRS square | 27 × 27 cells at 10 m, SCL at 20 m | Scene in UTC |
+| HLS · same square | 9 × 9 cells at 30 m | Scene in the example, month for the native reader |
+| S5P · 0.01° L3 grid | One cell containing the centre | Pass in UTC |
+
+## Data quality and time series
+
+The example accepts a patch when at least 80% of its cells pass the source checks. For S2 this means at least 584 of 729 cells. For HLS it means 65 of 81. The published comparison counts months with at least one accepted scene. The HLS monthly cube applies its own compositing rules and can give a different answer.
+
+Keep a missing input, an empty time slot and a rejected observation separate. A valid zero remains zero. A monthly match says nothing about same-day coverage or measurement independence. [Sampling and quality rules](docs/SHENZHEN.md)
+
+## Quick start
+
+Use Python 3.12 in a fresh environment. The base client has no runtime dependencies. The commands below fetch the client software once, then work offline.
+
+```sh
+python -m pip install "grits-data-cubes-agent @ https://github.com/ottoKae/GRiTS_Data_Cubes_Agent/archive/refs/heads/main.zip"
+grits shenzhen
+grits tools temperature
+grits install --profile optical
+```
+
+The last command previews a plan. To install one provider and inspect its help, run the next two commands yourself. Data access, quotas and orders stay with each provider.
+
+```sh
+grits install hls --apply
+grits run hls -- --help
+```
+
+## Usage examples
+
+**Reproduce the coverage result** from the [released flags](src/grits_agent/shenzhen.csv). Only month and two pass indicators are included.
+
+```python
+from grits_agent import GRiTS
+
+client = GRiTS()
+counts = client.shenzhen()
+print(counts["both"], counts["s2_only"], counts["hls_only"], counts["neither"])
+# 53 5 31 19
+print(counts["any_pass"], counts["expected"])
+# 89 108
+```
+
+**Query a registered workspace** with the optional readers. [Set up the workspace](docs/USAGE.md) first. Dates include the start and exclude the end.
+
+```sh
+grits --workspace study query --lon 113.971149 --lat 22.527422 --window-m 270 --start 2017-01-01 --end 2026-01-01 --tile 49QHE --variables s2.ndvi hls.ndvi --compare
+```
+
+## AI Agent
+
+Ask an MCP-capable assistant *“How many months did HLS add to the Shenzhen Bay S2 sample? Show the overlap and the gaps.”* Its `shenzhen_coverage` tool recomputes **31 additional months**, 53 shared months and 19 gaps.
+
+```sh
+python -m pip install "grits-data-cubes-agent[agent] @ https://github.com/ottoKae/GRiTS_Data_Cubes_Agent/archive/refs/heads/main.zip"
+codex mcp add grits -- grits mcp
+```
+
+The assistant supplies language understanding. The server exposes read-only tools and an investigation prompt. By default it can see only bundled metadata, the released flags and synthetic examples. Keep the environment on the host’s PATH or [configure an absolute interpreter](docs/AGENT.md). [Codex skill](.agents/skills/grits-agent/SKILL.md)
+
+## Documentation and citation
+
+[Local queries](docs/USAGE.md) · [AI setup](docs/AGENT.md) · [Data contract](docs/specification/README.md) · [Citation](CITATION.cff) · [Changes](CHANGELOG.md) · [Security](SECURITY.md)
+
+Independent noncommercial research, teaching and personal study are free under the [GRiTS Noncommercial Software License 1.0](LICENSE). **Commercial use and paid delivery are prohibited.** Earlier grants and third-party terms remain in force. Cite each data source separately. [License guide](docs/LICENSING.md) · [Credits](NOTICE.md)
