@@ -3,7 +3,7 @@
 ## 0.1.0rc4
 
 * Keep producer repositories independent. Compare local installations to the Agent's pins with `grits update`. Explicit updates create missing target environments alongside previous installations.
-* Inspect a selected input or its immediate children with `grits catalog discover`. Registration remains an explicit local action.
+* Inspect a selected input or its immediate children with `grits catalog discover`. Registration remains an explicit local action. Report S2 quality companion version mismatches before proposing searches.
 * Add [offline acquisition planning](docs/USAGE.md#plan-a-search) to Python, the CLI and workspace MCP. Plans distinguish empty time bins, QC failures, missing registrations and unresolved selections. They never start remote searches or downloads.
 * Check upstream package versions, Python requirements, commands and extras from [committed metadata](docs/specification/README.md#review-provider-updates). Prepare a single reviewed public revision and test it in an Agent PR.
 

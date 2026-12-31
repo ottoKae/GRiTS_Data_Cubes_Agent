@@ -43,6 +43,8 @@ grits update --profile thermal --apply
 
 An update follows the Agent's pins, even when they select an older version. It leaves checkout branches, unrelated environments and data cubes in place. For reproducibility, keep the Agent commit, the plan and your dependency versions. Reinstall the earlier Agent with the same extras to select its previous pins. [Maintainer workflow](specification/README.md#review-provider-updates)
 
+**Check archive compatibility separately.** For paired S2 and SCL inputs, `catalog list` exposes `reader_issues`. A `reader_version_mismatch` in this report or `query --plan` identifies the required and installed Zarr, Xarray and numcodecs versions that differ. A null version is missing or cannot be displayed safely. Verify the SCL producer record and use its tested environment or a separate compatible environment. The original reader still checks bindings and artifact integrity. No search is proposed for a blocked input.
+
 ## Plan a search
 
 An initialized empty workspace is enough to preview a request. This example checks nine years at one Shenzhen Bay coordinate. It does not use the published S2/HLS flags as local measurements.

@@ -122,6 +122,30 @@ def test_missing_or_broken_companion_is_not_an_empty_archive(tmp_path):
         db.timeseries(*args)
 
 
+def test_bound_scl_versions_block_search_without_exposing_marker_text(tmp_path):
+    db = GRiTS(tmp_path)
+    db.init()
+    for kind in ("s2", "scl"):
+        root = tmp_path / kind
+        root.mkdir()
+        (root / "catalog.parquet").touch()
+        db.add(kind, root)
+    marker = tmp_path / "scl" / "companion.json"
+    requirements = {"numcodecs": "0.0.0", "zarr": "0.0.0", "xarray": "sensitive-marker-content"}
+    marker.write_text(json.dumps({"state": "published", "contract_version": 1, "environment": requirements}))
+    args = POINT, "2024-05-01", "2024-06-01", ["s2.ndvi", "ntl.a3"]
+    issue = db.inventory()["reader_issues"]["s2.ndvi"]
+    assert issue["reason"] == "reader_version_mismatch"
+    assert issue["dependencies"]["zarr"]["required"] == "0.0.0"
+    assert issue["dependencies"]["xarray"]["required"] is None
+    result = db.acquisition_plan(*args)
+    assert [s["source"] for s in result["searches"]] == ["ntl"]
+    assert result["series"]["s2.ndvi"]["dependencies"] == issue["dependencies"]
+    assert "sensitive-marker-content" not in json.dumps(result)
+    marker.write_text("{}")
+    assert db.acquisition_plan(*args)["series"]["s2.ndvi"]["reason"] == "check_companion"
+
+
 def test_partial_scene_months_and_qc_are_not_expected_scene_counts():
     group = {}
     rows = [

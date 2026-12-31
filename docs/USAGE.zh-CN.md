@@ -43,6 +43,8 @@ grits update --profile thermal --apply
 
 更新跟随 Agent 固定的提交，可能选中较早版本。各仓库分支、其他 Python 环境和数据立方体均保持原样。为便于复现，请保留 Agent 提交号、安装计划及依赖版本。使用相同可选依赖重新安装旧版 Agent，可重新选用当时的工具清单。[维护者如何审核工具更新](specification/README.zh-CN.md#审核工具更新)
 
+**单独检查历史归档兼容性。** S2 和 SCL 配对时，`catalog list` 的 `reader_issues` 和 `query --plan` 会用 `reader_version_mismatch` 列出 Zarr、Xarray、numcodecs 中不匹配的依赖及所需版本、已装版本。空值表示未安装或无法安全展示。先核对 SCL 生产记录，再选用原有环境或独立的兼容环境。原读取器仍会验证绑定关系与文件完整性。版本不符的输入不会生成检索建议。
+
 ## 规划待检索时段
 
 在已初始化的空工作区就能预览深圳湾同一坐标的九年请求。公开案例中的 S2 和 HLS 月度标记不参与本地覆盖判断。

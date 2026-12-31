@@ -94,7 +94,7 @@ def build_server(client: GRiTS):
 
         @server.tool(annotations=READ_ONLY, structured_output=True)
         def local_catalog() -> dict[str, Any]:
-            """List registered inputs, local variables and plannable keys. No paths or scene IDs."""
+            """List registered inputs, local variables, plannable keys and S2/SCL reader issues. No paths or scene IDs."""
             return _local_result(client.inventory)
 
         @server.tool(annotations=READ_ONLY, structured_output=True)

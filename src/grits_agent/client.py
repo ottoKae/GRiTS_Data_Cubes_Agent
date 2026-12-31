@@ -5,6 +5,7 @@ import json
 import math
 import re
 from datetime import date
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
 from . import series
@@ -57,6 +58,40 @@ def _check(kind, path):
 
         return catalog_keys(kind, path)
     return FIXED.get(kind, set())
+
+
+def _s2_issue(roots):
+    """Check only the versions bound by the SCL contract. The reader still verifies all artifacts."""
+    if "s2" not in roots:
+        return None
+    if "scl" not in roots:
+        return {"status": "needs_companion", "required": "scl"}
+    marker = roots["scl"] / "companion.json"
+    mismatch = {}
+    try:
+        if marker.resolve() != marker:
+            raise ValueError("External SCL marker")
+        metadata = json.loads(marker.read_bytes())
+        if metadata["state"] != "published" or metadata["contract_version"] != 1:
+            raise ValueError("Check SCL publication")
+        for name in ("zarr", "xarray", "numcodecs"):
+            required = metadata["environment"][name]
+            try:
+                installed = version(name)
+            except PackageNotFoundError:
+                installed = None
+            if installed != required:
+                # Only disclose package versions, never arbitrary marker strings or paths.
+                numeric = r"[0-9]{1,6}(?:\.[0-9]{1,6}){1,3}(?:(?:a|b|rc|\.dev|\.post)[0-9]{1,6})?"
+                mismatch[name] = {
+                    "required": required if re.fullmatch(numeric, required) else None,
+                    "installed": installed if installed and re.fullmatch(numeric, installed) else None,
+                }
+    except (ValueError, OSError, TypeError, KeyError):
+        return {"status": "unavailable", "reason": "check_companion"}
+    if mismatch:
+        return {"status": "unavailable", "reason": "reader_version_mismatch", "dependencies": mismatch}
+    return None
 
 
 def _day(text):
@@ -215,8 +250,10 @@ class GRiTS:
         from .acquisition import PRODUCTS
 
         state = self._inventory()
+        issue = _s2_issue(self._roots())
         return {
             "inputs": self._status(state),
+            "reader_issues": {"s2.ndvi": issue} if issue else {},
             "variables": self._variables(state),
             "plannable": sorted(PRODUCTS),
         }
@@ -303,8 +340,8 @@ class GRiTS:
                     continue
                 if requested & table:
                     raise ValueError("Both table and native archive match. Use separate workspaces.")
-                if planning and kind == "s2" and "scl" not in roots:
-                    groups["s2.ndvi"] = {"status": "needs_companion", "required": "scl"}
+                if planning and kind == "s2" and (issue := _s2_issue(roots)):
+                    groups["s2.ndvi"] = issue
                     continue
                 groups.update(self._native(roots, aoi, start, end, requested, tile, track))
             except (ImportError, OSError, KeyError, ValueError, RuntimeError) as exc:

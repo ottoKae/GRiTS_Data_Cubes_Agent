@@ -54,7 +54,7 @@ Check `local_catalog` for `landsat.ndvi`, `ntl.a2`, `s3.lst` and `era5.t2m`. Cal
 
 *“Before downloading anything, check the same location for 2017–2025. Which time windows should I investigate for each product?”*
 
-Use `local_catalog.plannable` to select explicit keys even for absent inputs. Set `query_series(view="plan")` with UTC dates `2017-01-01` to `2026-01-01` exclusive. Report local registrations, selection issues, QC-only bins and proposed windows separately. For scenes, an empty month warrants a catalogue check. Never infer archive completeness, remote availability, file counts, prices or download approval. Split requests with over 250 windows. The host cannot discover paths, change registrations or run the suggested provider help commands through MCP. [Planning rules](USAGE.md#plan-a-search)
+Check `local_catalog.reader_issues` for S2/SCL version mismatches. Describe them separately from data gaps and leave environment changes to the user. Use `local_catalog.plannable` to select explicit keys even for absent inputs. Set `query_series(view="plan")` with UTC dates `2017-01-01` to `2026-01-01` exclusive. Report local registrations, selection issues, QC-only bins and proposed windows separately. For scenes, an empty month warrants a catalogue check. Never infer archive completeness, remote availability, file counts, prices or download approval. Split requests with over 250 windows. The host cannot discover paths, change registrations or run the suggested provider help commands through MCP. [Planning rules](USAGE.md#plan-a-search)
 
 ## Disconnect
 
