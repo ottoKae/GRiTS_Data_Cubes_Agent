@@ -21,6 +21,61 @@ The plan lists the extras required by each workflow. AEF and NTL use `download`,
 
 Each tool gets a separate environment under `~/.grits/providers/ID/` using the current Python interpreter. The folder name includes the full commit and any extras, for example `COMMIT+download`. Run `grits install aef --apply` again to upgrade an older base install. The client leaves that environment in place. It checks the new version and command files before reuse. Source revisions are pinned. Pip resolves dependencies during installation. If installation stops early, inspect and move only the incomplete folder before retrying. Provider commands can use accounts, write files and incur fees.
 
+## Update installed tools
+
+Each producer publishes independently. The Agent ships one [reviewed set of revisions](../src/grits_agent/versions.json). Upgrade the Agent in your Python environment first, keeping your chosen extras such as `[agent,landsat,ntl,s3,era5]` in the package name. The last line below installs software. Run it only after reviewing the preview.
+
+```sh
+python -m pip install --upgrade "grits-data-cubes-agent @ https://github.com/ottoKae/GRiTS_Data_Cubes_Agent/archive/refs/heads/main.zip"
+grits update
+grits update --profile thermal
+grits update --profile thermal --apply
+```
+
+`grits update` and Python's `GRiTS.updates()` compare local environment names, markers and command files against the bundled revisions offline. They do not execute providers or check for newer commits. Choose specific IDs, a profile or all tools by default.
+
+| State | Effect of `--apply` |
+| --- | --- |
+| `current` | Keep the matching environment. `grits run` verifies the installed package version before execution. |
+| `change_required` | Install the selected revision and extras alongside prior environments. |
+| `not_installed` | Skip it. Use `grits install ID --apply` for first use. |
+| `incomplete` | Stop before changing the selected tools. Inspect the target folder and move an incomplete install aside before retrying. |
+
+An update follows the Agent's pins, even when they select an older version. It leaves checkout branches, unrelated environments and data cubes in place. For reproducibility, keep the Agent commit, the plan and your dependency versions. Reinstall the earlier Agent with the same extras to select its previous pins. [Maintainer workflow](specification/README.md#review-provider-updates)
+
+## Plan a search
+
+An initialized empty workspace is enough to preview a request. This example checks nine years at one Shenzhen Bay coordinate. It does not use the published S2/HLS flags as local measurements.
+
+```sh
+grits init study-plan
+grits --workspace study-plan query --lon 113.971149 --lat 22.527422 --start 2017-01-01 --end 2026-01-01 --variables landsat.ndvi ntl.a2 s3.lst era5.t2m --plan
+```
+
+On an empty workspace, each variable reports `missing_input` and `check_registration`. The basis is `request_only`. The 108 calendar months, 3,287 days and 78,888 hours describe the request. No remote availability has been checked.
+
+**Check existing holdings first.** Replace the path placeholders below. Discovery examines a selected archive or its immediate children. It never registers a path or searches recursively. It recognises native input signatures and the table header. Parquet metadata requires `pyarrow`. Confirm each candidate and explicitly register the correct version, including any [additional batches](#one-point-four-sources). Repeat the same query.
+
+```sh
+grits catalog discover ARCHIVE
+grits catalog discover DATA_FOLDER --children
+grits --workspace study-plan catalog add ntl A2_BATCH
+grits --workspace study-plan catalog list
+```
+
+`catalog list` separates registered inputs, local `variables` and all `plannable` keys. In Python, use `GRiTS.discover(path)`, `client.inventory()` and `client.acquisition_plan(point, start, end, variables)`. Omitting the variable list selects only local variables. Name missing variables explicitly to plan for them.
+
+| Time bin | Interpretation of an empty bin |
+| --- | --- |
+| ERA5 hour, A1/A2 day | No local label for this UTC hour or day. |
+| S1 and HLS month label | No first-of-month label in the requested interval. |
+| A3 full month, A4 full year | No label in a complete calendar period. Ignore partial calendar edges when assessing gaps. Keep the actual composite bounds when interpreting records. |
+| S2, Landsat, S3 and S5P scene month | No local record for the selected point in the requested part of this month. Search for candidates without inferring a scene count. |
+
+`accepted_bins` have at least one accepted value, including zero. `qc_only_bins` contain records but none passed. Only `empty_bins` can lead to a search. A `pass` describes returned records. Empty time bins can still exist when every record passes. Tables and series explicitly marked synthetic never generate searches. Resolve ambiguous selections, unavailable inputs or a missing SCL layer first. Check `outside_grid` against the selected tile, track and footprint. The planner skips temporal counts and searches for that variable.
+
+`searches` groups matching products and time windows, using UTC `[start, end_exclusive)`. Each entry gives a provider revision, access requirements and a help command. These windows are provisional. Check the source catalogue, date conventions, area, access, volume and fees before approving any download. The planner does not contact providers, estimate charges, run commands or modify data. After a producer builds a new batch, register the intended set in a fresh workspace and repeat the check.
+
 ## Bring a table
 
 Create a folder named `samples` containing `series.csv` with this **synthetic** example. It works with the base client.

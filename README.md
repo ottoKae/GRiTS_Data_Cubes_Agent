@@ -46,11 +46,12 @@ USGS Landsat. NASA OPERA, HLS, Black Marble and lidar products. Planet Labs scen
 flowchart TD
     A["AI assistant"] -->|"Read-only MCP"| G["GRiTS Agent"]
     B["Python or CLI"] --> G
-    G --> P["Tool registry"]
+    G --> P["Reviewed versions"]
     G --> Q["Point and dates"]
-    P -. "Install via CLI" .-> R["Provider repos"]
+    P -. "Install or update" .-> R["Independent tools"]
     R -. "Build locally" .-> L[("Data cubes")]
     Q --> F["Grid and QC checks"]
+    F --> D["Search windows"]
     F --> V["Series by source"]
     V --> M["Shared UTC months"]
     F ---|"Read"| L
@@ -58,20 +59,21 @@ flowchart TD
     classDef read fill:#e6f5f4,stroke:#14857d,color:#114640
     classDef build fill:#eaf2fc,stroke:#426ba6,color:#172f56
     class G hub
-    class Q,F,V,M read
+    class Q,F,V,M,D read
     class P,R,L build
 ```
 
-Solid arrows show queries and data flow. Dashed arrows require a separate action by the user. Each provider builds its own data cube. GRiTS Agent reads supported archives in place and keeps the original units, quality checks and observation times.
+**One client, independent releases.** Each tool builds its own cubes and keeps its own repository. The Agent selects [tested commits](src/grits_agent/versions.json) and reads registered archives in place. Solid lines show local reads and planning. Dashed lines require a separate user action.
 
 | Task | Available in this version |
 | --- | --- |
-| Choose and install tools | 12 product profiles, seven task profiles and an isolated environment per selected tool |
+| Manage tools | 12 tools, seven task profiles and separate environments. [Preview updates](docs/USAGE.md#update-installed-tools) with `grits update` |
+| Find gaps | [Inspect local inputs and plan a search](docs/USAGE.md#plan-a-search) for 19 variables. No downloads or orders |
 | Check the published example | 108 monthly S2 and HLS flags per source. No account, imagery or AI model required |
 | Read eight native archives | S1 VV/VH, S2 NDVI with SCL, HLS NDVI, S5P OFFL NO₂, Landsat red and NDVI, Black Marble A1–A4 radiance, S3 land surface temperature and ERA5 hourly surface fields |
 | Bring other series | Register a [small table](docs/USAGE.md#bring-a-table) with explicit units, spatial support, validity counts and dates |
 
-[How to add a provider](docs/specification/README.md) · [Archive of the original S1/S2 reader](https://github.com/ottoKae/GRiTS-Resolver)
+[Review provider updates](docs/specification/README.md#review-provider-updates) · [Add a provider](docs/specification/README.md#add-an-independent-tool) · [Archive of the original S1/S2 reader](https://github.com/ottoKae/GRiTS-Resolver)
 
 ## Choose a data tool
 
@@ -168,7 +170,7 @@ print(counts["any_pass"], counts["expected"])
 grits --workspace cubes query --lon 113.971149 --lat 22.527422 --start 2025-12-01 --end 2026-01-01 --variables landsat.ndvi ntl.a2 s3.lst era5.t2m --coverage
 ```
 
-The query includes 1 December and excludes 1 January. Drop `--coverage` for observations, or use `--compare` to find months with an accepted label in every requested series. Omit `--variables` to query all registered measurements. [Compare S2 and HLS](docs/USAGE.md#native-grids)
+The query includes 1 December and excludes 1 January. Replace `--coverage` with `--plan` to review gaps or `--compare` for shared months. Remove it for observations. Omit `--variables` to query all registered measurements. [Compare S2 and HLS](docs/USAGE.md#native-grids)
 
 ## AI Agent
 

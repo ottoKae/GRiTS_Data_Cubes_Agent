@@ -41,12 +41,16 @@ def parser():
     case.add_argument("--records", action="store_true")
     case.add_argument("--overlap", nargs="+", choices=series.MONTHLY)
 
-    install = sub.add_parser(
-        "install", help="Plan isolated provider installs. Only --apply installs software."
-    )
-    install.add_argument("sources", nargs="*")
-    install.add_argument("--profile", choices=[*manager.PROFILES, "all"])
-    install.add_argument("--apply", action="store_true")
+    for action, help_text in (
+        ("install", "Plan isolated installs for selected providers."),
+        ("update", "Compare managed environments with bundled pins. Defaults to all providers."),
+    ):
+        command = sub.add_parser(action, help=help_text)
+        command.add_argument("sources", nargs="*")
+        command.add_argument("--profile", choices=[*manager.PROFILES, "all"])
+        command.add_argument(
+            "--apply", action="store_true", help="Install software after reviewing the preview"
+        )
     run = sub.add_parser("run", help="Invoke a provider explicitly. Its own permissions and charges apply.")
     run.add_argument(
         "--command", help="Executable from the plan, required for providers with several commands"
@@ -58,6 +62,11 @@ def parser():
     catalog = sub.add_parser("catalog", help="Inspect or register local inputs")
     operations = catalog.add_subparsers(dest="operation", required=True)
     operations.add_parser("list")
+    discover = operations.add_parser("discover", help="Identify candidate inputs without registering them")
+    discover.add_argument("root", type=Path)
+    discover.add_argument(
+        "--children", action="store_true", help="Inspect direct children instead of the root"
+    )
     add = operations.add_parser("add")
     add.add_argument("kind", choices=KINDS)
     add.add_argument("root", type=Path)
@@ -82,6 +91,9 @@ def parser():
     detail = query.add_mutually_exclusive_group()
     detail.add_argument("--compare", action="store_true", help="Compare UTC months of accepted labels")
     detail.add_argument("--coverage", action="store_true", help="Omit records")
+    detail.add_argument(
+        "--plan", action="store_true", help="Report local gaps and catalogue search windows offline"
+    )
     sub.add_parser("mcp", help="Serve read-only tools over stdio (built-in examples by default)")
     return p
 
@@ -113,20 +125,29 @@ def dispatch(args):
         case "install":
             action = manager.install if args.apply else manager.plan
             return action(args.sources, args.profile)
+        case "update":
+            action = manager.update if args.apply else manager.updates
+            return action(args.sources, args.profile)
         case "run":
             raise SystemExit(manager.run(args.source, args.command, args.args))
         case "init":
             return GRiTS(args.folder).init()
         case "catalog":
+            if args.operation == "discover":
+                return client.discover(args.root, args.children)
             if args.operation == "list":
-                return {"inputs": client.catalog(), "variables": client.available_variables()}
+                return client.inventory()
             return client.add(args.kind, args.root, old_roots=args.old_roots, also=args.also)
         case "query":
             if client.workspace is None:
                 raise ValueError("Pass --workspace before query")
-            action = (
-                client.compare if args.compare else client.coverage if args.coverage else client.timeseries
-            )
+            action = client.timeseries
+            if args.plan:
+                action = client.acquisition_plan
+            elif args.compare:
+                action = client.compare
+            elif args.coverage:
+                action = client.coverage
             return action(
                 client.point(args.lon, args.lat, args.window_m),
                 args.start,

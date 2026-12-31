@@ -25,12 +25,14 @@ def _local_result(action, *args, **kwargs):
                     row.pop(key, None)
             if len(group.get("records", [])) > 250:
                 raise ValueError("Shorten the range")
+        if sum(len(item["windows"]) for item in data.get("searches", [])) > 250:
+            raise ValueError("Shorten the planning range")
         return data
     # GIS drivers can raise vendor-specific exceptions containing absolute paths.
     except Exception:  # noqa: BLE001
         raise ValueError(
             "Local read failed. Check registration, readers, units, dates, tile and track in the CLI. "
-            "Limit detailed responses to 250 records per variable."
+            "Limit responses to 250 records per variable or 250 search windows in total."
         ) from None
 
 
@@ -80,6 +82,7 @@ def build_server(client: GRiTS):
             "S2/HLS availability in the published window. Label every demo result as synthetic. "
             "For other measurements inspect local_catalog if available, then select a supported variable, "
             "point, width, UTC dates and any required tile or track. Report coverage before values. "
+            "Use view=plan for local gaps and proposed searches. Do not infer remote availability or costs. "
             "When inputs are unavailable, state what is missing. Never guess or fill a gap."
         )
 
@@ -91,10 +94,8 @@ def build_server(client: GRiTS):
 
         @server.tool(annotations=READ_ONLY, structured_output=True)
         def local_catalog() -> dict[str, Any]:
-            """List registrations and query keys in the host-selected workspace. No paths or scene IDs."""
-            return _local_result(
-                lambda: {"inputs": client.catalog(), "variables": client.available_variables()}
-            )
+            """List registered inputs, local variables and plannable keys. No paths or scene IDs."""
+            return _local_result(client.inventory)
 
         @server.tool(annotations=READ_ONLY, structured_output=True)
         def query_series(
@@ -106,15 +107,19 @@ def build_server(client: GRiTS):
             window_m: int = 0,
             tile: str | None = None,
             track: str | None = None,
-            view: Literal["coverage", "compare", "records"] = "coverage",
+            view: Literal["coverage", "compare", "records", "plan"] = "coverage",
         ) -> dict[str, Any]:
             """Read a WGS84 point from registered inputs, UTC dates [start, end). Omit variables for all. Width is in metres.
             Use local_catalog for keys. S5P, S3, NTL, Landsat MSS and ERA5 sample a single cell or node.
             Specify tile or track if ambiguous. Compare aligns accepted UTC label months only.
+            Plan checks local bins offline, proposes searches for empty bins and never downloads.
             Inspect missing_hours for ERA5. Request at most 250 records per variable, e.g. ten days of hourly data."""
-            action = {"coverage": client.coverage, "records": client.timeseries, "compare": client.compare}[
-                view
-            ]
+            action = {
+                "coverage": client.coverage,
+                "records": client.timeseries,
+                "compare": client.compare,
+                "plan": client.acquisition_plan,
+            }[view]
             return _local_result(
                 action, client.point(lon, lat, window_m), start, end, variables, tile=tile, track=track
             )

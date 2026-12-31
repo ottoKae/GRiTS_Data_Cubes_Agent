@@ -50,6 +50,12 @@ This adds `local_catalog`, `query_series` and `local_case` for that workspace. S
 
 Check `local_catalog` for `landsat.ndvi`, `ntl.a2`, `s3.lst` and `era5.t2m`. Call `query_series` with `window_m=0` and `view="coverage"`, then `view="compare"`. State which archives are missing. Keep day and night passes separate when interpreting LST. A shared month only requires one accepted label per series. Request at most ten days of detailed hourly data at a time. [Reader rules and registration](USAGE.md#one-point-four-sources)
 
+### Plan missing coverage
+
+*“Before downloading anything, check the same location for 2017–2025. Which time windows should I investigate for each product?”*
+
+Use `local_catalog.plannable` to select explicit keys even for absent inputs. Set `query_series(view="plan")` with UTC dates `2017-01-01` to `2026-01-01` exclusive. Report local registrations, selection issues, QC-only bins and proposed windows separately. For scenes, an empty month warrants a catalogue check. Never infer archive completeness, remote availability, file counts, prices or download approval. Split requests with over 250 windows. The host cannot discover paths, change registrations or run the suggested provider help commands through MCP. [Planning rules](USAGE.md#plan-a-search)
+
 ## Disconnect
 
 To disconnect a server, use `codex mcp remove grits` or `codex mcp remove grits-local` for the chosen name. This leaves the cubes and Python environments untouched.

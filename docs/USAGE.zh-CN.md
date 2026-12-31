@@ -21,6 +21,61 @@ grits run s2 -- --help
 
 每个工具使用当前 Python 解释器，在 `~/.grits/providers/ID/` 下建立独立环境。目录名由完整提交号和所选依赖组组成，例如 `COMMIT+download`。如已安装旧版基础包，再次执行 `grits install aef --apply` 即可为 AEF 建立完整环境，原目录会保留。重复安装时，客户端先核对版本和命令文件，再复用已有环境。源码提交固定，间接依赖由 pip 在安装时解析。若安装中断，请先检查并移开对应的未完成目录后重试。实际执行工具可能使用账户、写文件或产生费用。
 
+## 更新已安装的工具
+
+每个数据源独立发布。Agent 随包提供一份[已审核的版本清单](../src/grits_agent/versions.json)。先在原 Python 环境更新 Agent，包名后保留自己使用的可选依赖，例如 `[agent,landsat,ntl,s3,era5]`。下例最后一行才安装生产工具，请先看预览。
+
+```sh
+python -m pip install --upgrade "grits-data-cubes-agent @ https://github.com/ottoKae/GRiTS_Data_Cubes_Agent/archive/refs/heads/main.zip"
+grits update
+grits update --profile thermal
+grits update --profile thermal --apply
+```
+
+`grits update` 和 Python 的 `GRiTS.updates()` 离线比对本机环境名、安装标记、命令文件和清单，既不启动工具，也不查远端。可指定工具 ID 或任务组合，默认检查全部。
+
+| 状态 | 执行 `--apply` 时的行为 |
+| --- | --- |
+| `current` | 沿用匹配环境。`grits run` 启动命令前还会核对实际包版本。 |
+| `change_required` | 按清单的提交号和依赖组新建环境，保留旧环境。 |
+| `not_installed` | 跳过。首次使用时执行 `grits install ID --apply`。 |
+| `incomplete` | 在更新所选工具前停止。检查目标目录，确认安装未完成后移开该目录再重试。 |
+
+更新跟随 Agent 固定的提交，可能选中较早版本。各仓库分支、其他 Python 环境和数据立方体均保持原样。为便于复现，请保留 Agent 提交号、安装计划及依赖版本。使用相同可选依赖重新安装旧版 Agent，可重新选用当时的工具清单。[维护者如何审核工具更新](specification/README.zh-CN.md#审核工具更新)
+
+## 规划待检索时段
+
+在已初始化的空工作区就能预览深圳湾同一坐标的九年请求。公开案例中的 S2 和 HLS 月度标记不参与本地覆盖判断。
+
+```sh
+grits init study-plan
+grits --workspace study-plan query --lon 113.971149 --lat 22.527422 --start 2017-01-01 --end 2026-01-01 --variables landsat.ndvi ntl.a2 s3.lst era5.t2m --plan
+```
+
+空工作区中，四个变量都会提示 `missing_input` 和 `check_registration`。`basis=request_only` 表示仅按请求规划。108 个月、3,287 天和 78,888 小时是请求时段的日历长度。线上实际有多少数据，需另查目录。
+
+**先核对已有数据。** 将下列路径替换为实际位置。识别命令只检查指定归档，或用 `--children` 检查直接子项，按原生元数据特征或表头列出候选。它不会自动登记或递归搜索。识别 Parquet 元数据需要 `pyarrow`。核对版本后显式登记，有[多个批次](#一个坐标查四个来源)时一并指定，再重跑上面的查询。
+
+```sh
+grits catalog discover ARCHIVE
+grits catalog discover DATA_FOLDER --children
+grits --workspace study-plan catalog add ntl A2_BATCH
+grits --workspace study-plan catalog list
+```
+
+`catalog list` 分别列出已登记输入、本地可查的 `variables` 和全部支持规划的 `plannable`。Python 中对应 `GRiTS.discover(path)`、`client.inventory()` 和 `client.acquisition_plan(point, start, end, variables)`。省略变量列表只检查本地已有变量。需要补齐的其他变量请显式列出。
+
+| 检查尺度 | 空时段代表什么 |
+| --- | --- |
+| ERA5 每小时，A1/A2 每天 | 本地没有对应 UTC 小时或日期标签。 |
+| S1 和 HLS 月标签 | 请求区间内没有相应的月初标签。 |
+| A3 整月，A4 整年 | 完整日历周期内没有标签。首尾不足整月或整年的部分不判缺口，解释读数时仍要看合成的实际起止时间。 |
+| S2、Landsat、S3 和 S5P 逐景或逐次过境 | 请求覆盖的该月时段内，本地在此位置没有记录。按月列出待查窗口，不推算缺少几景。 |
+
+`accepted_bins` 中至少有一个合格值，含有效零值。`qc_only_bins` 有记录但全部未通过质控。只有 `empty_bins` 会进入待查范围。`pass` 只描述返回记录的质控结果。即使所有记录合格，也可能存在空时段。表格和明确标记为模拟的序列不生成检索建议。遇到多个候选轨道、输入不可用或缺少 SCL 时，应先解决选择和登记问题。`outside_grid` 需要复核瓦片、轨道与窗口，此时不计算时间缺口，也不生成检索建议。
+
+`searches` 合并产品与时段相同的请求，时间采用 UTC 左闭右开区间。每项给出工具版本、访问条件和帮助命令。下载前需另查来源目录，核对日期约定、范围、账户权限、数据量和费用，再决定是否授权。规划过程不联网、不运行生产工具、不估算费用、不写数据。生产工具完成新批次后，可在新工作区登记需要的批次组合，再次核查。
+
 ## 接入表格
 
 创建 `samples` 文件夹，在其中保存以下**模拟**内容为 `series.csv`。只需基础客户端即可运行。

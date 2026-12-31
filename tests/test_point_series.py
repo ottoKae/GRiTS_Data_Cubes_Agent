@@ -221,6 +221,8 @@ def cubes(tmp_path_factory):
 
 
 def test_same_point_four_native_grids(cubes):
+    found = GRiTS.discover(cubes.workspace, children=True)
+    assert {entry["kind"] for entry in found} == {"ntl", "s3", "landsat", "era5"}
     assert cubes.available_variables() == sorted(KEYS + ["landsat.red"])
     data = cubes.timeseries(POINT, START, STOP)
     groups = data["series"]
@@ -270,6 +272,28 @@ def test_same_point_four_native_grids(cubes):
     assert json.loads(result.stdout) == cubes.compare(POINT, START, STOP)
 
 
+def test_proposals_use_observed_labels_and_never_fill_failed_qc(cubes):
+    result = cubes.acquisition_plan(POINT, START, STOP, KEYS)
+    assert [request["source"] for request in result["searches"]] == ["era5"]
+    assert result["searches"][0]["windows"] == [
+        {"start": "2025-12-01T02:00:00Z", "end_exclusive": "2025-12-02T00:00:00Z"}
+    ]
+    by_source = result["series"]
+    assert by_source["s3.lst"]["next"] == "synthetic_only"
+    assert by_source["ntl.a2"]["accepted_bins"] == 1
+    assert by_source["era5.t2m"]["empty_bins"] == by_source["era5.t2m"]["missing_hours"] == 22
+    assert all("records" not in group for group in by_source.values())
+    rejected = cubes.acquisition_plan(GRiTS.point(LON, LAT, 90), START, STOP, ["landsat.ndvi"])
+    assert rejected["searches"] == []
+    assert rejected["series"]["landsat.ndvi"]["next"] == "review_qc"
+    week = cubes.acquisition_plan(POINT, START, "2025-12-08", ["ntl.a2"])
+    assert week["series"]["ntl.a2"]["qc_only_bins"] == 5
+    assert week["searches"][0]["windows"] == [{"start": "2025-12-07", "end_exclusive": "2025-12-08"}]
+    outside = cubes.acquisition_plan(GRiTS.point(0, 0), START, STOP, ["ntl.a2"])
+    assert outside["series"]["ntl.a2"]["next"] == "check_grid"
+    assert outside["searches"] == [] and "empty_bins" not in outside["series"]["ntl.a2"]
+
+
 def test_qc_dates_and_missing_inputs(cubes):
     coverage = cubes.coverage(POINT, START, "2025-12-08")["series"]
     assert all("records" not in group for group in coverage.values())
@@ -309,6 +333,9 @@ def test_radiance_products_do_not_share_a_quantity(tmp_path, product):
     group = db.timeseries(POINT, "2025-01-01", "2026-01-01")["series"][key]
     assert group["accepted"] == 1 and group["product"] == product
     assert group["records"][0]["period_end_exclusive"] == (STOP if product.endswith("1") else "2026-01-01")
+    planned = db.acquisition_plan(POINT, "2025-01-01", "2026-01-01", [key])["series"][key]
+    assert planned["accepted_bins"] == 1
+    assert planned["bins"] == {"1": 365, "3": 12, "4": 1}[product[-1]]
     if product.endswith("1"):
         assert group["rejected"] == 1
     if product.endswith("4"):
@@ -460,7 +487,7 @@ def test_native_mcp_session_uses_only_synthetic_workspace(cubes):
             params = {"lon": LON, "lat": LAT, "start": START, "end": STOP, "variables": KEYS}
             info = await session.call_tool("local_catalog", {})
             assert info.structuredContent["variables"] == sorted(KEYS + ["landsat.red"])
-            for view in ("records", "coverage", "compare"):
+            for view in ("records", "coverage", "compare", "plan"):
                 reply = await session.call_tool("query_series", dict(params, view=view))
                 assert not reply.isError, reply.content
                 result = reply.structuredContent
@@ -470,6 +497,8 @@ def test_native_mcp_session_uses_only_synthetic_workspace(cubes):
                     assert "id" not in result["series"]["landsat.ndvi"]["records"][0]
                     assert result["series"]["s3.lst"]["synthetic"]
                     assert result["series"]["era5.t2m"]["records"][1]["hour_utc"] == 1
+                elif view == "plan":
+                    assert result == cubes.acquisition_plan(POINT, START, STOP, KEYS)
                 elif view == "compare":
                     assert result["shared"] == ["2025-12"]
                 else:
