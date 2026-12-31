@@ -22,6 +22,8 @@ from s2grits.stac import S2Item
 from s2grits.workflow import _catalog_records
 from s2grits.zarr_writer import append_item_to_native_zarr
 
+from grits_agent import GRiTS
+
 
 @pytest.fixture
 def producer_archives(tmp_path, request):
@@ -148,6 +150,7 @@ def producer_archives(tmp_path, request):
 
 
 def test_real_producer_monthly_rows_validate_and_deduplicate_tracks(producer_archives):
+    assert [GRiTS.discover(folder)[0]["kind"] for folder in producer_archives] == ["s1", "s2"]
     reader = MultiSensorResolver(*producer_archives)
     assert len(reader.s1_entries) == 2
     tracks = reader.s1_tracks("49QHE")

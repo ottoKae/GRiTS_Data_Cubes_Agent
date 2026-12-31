@@ -56,6 +56,43 @@ print(len(profiles))
 
 The [offline checks](../../tests/test_series_guide.py) also verify unique IDs, bilingual project links, example windows and gap handling. The [Shenzhen Bay case](../SHENZHEN.md) includes nine series and three ancillary coverage checks. Access and reuse conditions remain with the individual projects and providers.
 
+## Review provider updates
+
+**Release each provider independently. Review compatibility in the Agent.** Producers own discovery, authentication, cube construction, schema versions, QC and their own tests. The Agent owns the query interface, readers and [versions.json](../../src/grits_agent/versions.json). Releasing a provider, adopting it and rebuilding data are separate decisions.
+
+Run the [maintainer script](../../scripts/providers.py) at the Agent repository root with Python 3.12 and Git. It requires no provider installations. The first command inspects committed HEADs in sibling checkouts. The others contact public main branches for all tools or for two selected tools.
+
+```sh
+python scripts/providers.py --root ..
+python scripts/providers.py --github
+python scripts/providers.py --github ntl s3
+```
+
+If a local folder has a different name, add `--checkout ntl=PATH_TO_CHECKOUT` once per override. Relative paths start at the current working directory. `metadata_modified=true` flags uncommitted package metadata. Version checks still use the committed files. Keep local reports private.
+
+The script reads project metadata at full 40- or 64-character commits. For HLS and NTL it reads literal versions from source without importing producer code. Review each repository separately.
+
+| State | Maintainer action |
+| --- | --- |
+| `pinned` | Keep the matching commit. |
+| `revision_changed` | Inspect the diff even though the package version is unchanged. With local history, `readme_only=true` identifies README changes that can leave a pin in place. |
+| `version_changed` | Review release notes, schema changes and migration requirements before adopting a release. |
+| `review_contract` | Review the package name, Python constraints, commands, extras and version. Resolve interface changes first. |
+| `unavailable` | Check connectivity, checkout and version sources. Keep the current pin until verified. |
+
+Adopt **one reviewed public commit at a time**. For this NTL example, replace `FULL_COMMIT` with the verified full commit. Use a clean Agent branch and a dedicated test environment.
+
+```sh
+python scripts/providers.py --github --prepare ntl@FULL_COMMIT
+git diff -- src/grits_agent/versions.json pyproject.toml
+python -m pip install ".[dev,agent]"
+python -m pytest -q -p no:cacheprovider tests/test_client.py tests/test_planning.py tests/test_updates.py tests/test_mcp.py
+```
+
+`--prepare` checks public main and the interface again, then edits the local Agent registry and corresponding direct reader dependency where applicable. Review again if main has moved. It never edits producer repositories, commits, pushes or publishes. A metadata match qualifies a revision for testing.
+
+Verify the producer's installation and commands in isolation. Run the affected miniature producer, native reader and regression tests. Compare existing cubes for spatial reference, units, time labels, masks and missing values. Document and test any required schema migration separately. Merge the Agent PR after compatibility checks before users [update their tools](../USAGE.md#update-installed-tools). Roll back by restoring the tested Agent and its pins, preserving the original data.
+
 ## Add an independent tool
 
 1. Maintain the producer, packaging, license and QC in its own repository. Select a tested public commit.

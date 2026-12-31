@@ -24,6 +24,7 @@ def test_hls_monthly_uses_grid_and_observation_counts(tmp_path):
         write_monthly_zarr(store, month, {"NDVI": values}, valid, sources, (3, 3))
     client = GRiTS(tmp_path)
     client.init()
+    assert GRiTS.discover(cube)[0]["kind"] == "hls"
     client.add("hls", cube)
     aoi = client.point(3, 0, 90)
     call = (aoi, "2024-01-01", "2024-03-01", ["hls.ndvi"])
@@ -31,6 +32,9 @@ def test_hls_monthly_uses_grid_and_observation_counts(tmp_path):
     assert result["status"] == "partial" and result["tile"] == "31NEA"
     assert [(r["valid"], r["value"]) for r in result["records"]] == [(8, 0.0), (7, None)]
     assert result["grid"]["bounds"] == [499955, -45, 500045, 45]
+    plan = client.acquisition_plan(aoi, "2024-01-01", "2024-04-01", ["hls.ndvi"])
+    assert plan["series"]["hls.ndvi"]["qc_only_bins"] == 1
+    assert plan["searches"][0]["windows"] == [{"start": "2024-03-01", "end_exclusive": "2024-04-01"}]
     with pytest.raises(ValueError, match="odd"):
         client.timeseries(client.point(3, 0, 60), *call[1:])
     outside = client.timeseries(client.point(4, 0), *call[1:])
@@ -81,6 +85,7 @@ def test_s5p_single_target_cell_preserves_units_and_utc(tmp_path):
     pd.DataFrame(rows).to_parquet(catalog, index=False)
     client = GRiTS(tmp_path)
     client.init()
+    assert GRiTS.discover(catalog)[0]["kind"] == "s5p"
     client.add("s5p", catalog)
     aoi = client.point(0.006, 0.009, 270)
     result = client.timeseries(aoi, "2024-01-01", "2024-01-02", ["s5p.no2"])["series"]["s5p.no2"]

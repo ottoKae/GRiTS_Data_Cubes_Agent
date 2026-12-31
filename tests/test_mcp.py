@@ -46,12 +46,17 @@ async def exercise(cwd, *, workspace):
         if not workspace:
             assert (await session.call_tool("local_catalog", {})).isError
             return
-        assert (await call("local_catalog"))["variables"] == ["s1.vv"]
+        catalog = await call("local_catalog")
+        assert catalog["variables"] == ["s1.vv"] and "ntl.a3" in catalog["plannable"]
         point = {"lon": 2.0, "lat": 1.0, "start": "2025-01-01", "end": "2025-02-01", "variables": ["s1.vv"]}
         assert "records" not in (await call("query_series", **point))["series"]["s1.vv"]
         response = await call("query_series", **point, view="records")
         assert response["series"]["s1.vv"]["records"][0]["value"] == 0
         assert "sensitive-id" not in json.dumps(response)
+        planned = await call("query_series", **dict(point, variables=["s1.vv", "ntl.a3"]), view="plan")
+        assert planned["series"]["s1.vv"]["origin"] == "table"
+        assert [item["source"] for item in planned["searches"]] == ["ntl"]
+        assert "sensitive-id" not in json.dumps(planned) and not planned["remote_checked"]
         error = await session.call_tool("local_case", {})
         assert error.isError and "sensitive-id" not in str(error.content)
 

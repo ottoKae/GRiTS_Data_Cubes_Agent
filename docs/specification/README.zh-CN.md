@@ -56,6 +56,43 @@ print(len(profiles))
 
 [离线测试](../../tests/test_series_guide.py)还检查 ID 唯一性、双语项目链接、示例窗口与缺口处理。[深圳湾案例](../SHENZHEN.zh-CN.md)包括九类时序及三项补充覆盖核查。账户条件和使用条款请查各项目及数据提供方。
 
+## 审核工具更新
+
+**各仓库独立发布，Agent 统一维护兼容清单。** 数据源仓库负责数据发现、认证、建库、格式版本、质控和各自的测试。Agent 维护查询接口、读取器和 [versions.json](../../src/grits_agent/versions.json)。工具升级、Agent 采纳和数据重建是三个独立决定。
+
+在 Agent 仓库根目录运行[检查脚本](../../scripts/providers.py)。使用 Python 3.12 和 Git，无需安装其他生产工具。第一条检查同级目录中的独立仓库，只读各仓库已经提交的 HEAD。后两条联网查看公开 main，分别检查全部工具和两个指定工具。
+
+```sh
+python scripts/providers.py --root ..
+python scripts/providers.py --github
+python scripts/providers.py --github ntl s3
+```
+
+本地目录与仓库名不一致时，可加 `--checkout ntl=PATH_TO_CHECKOUT`，每个工具指定一次。路径相对于当前工作目录。`metadata_modified=true` 表示存在未提交的包元数据，版本比较仍使用已提交内容。请勿公开本地检查结果。
+
+脚本读取完整提交号及对应的项目元数据，支持 40 位和 64 位提交号。HLS 和 NTL 的动态版本按源码中的字面量读取，全程不导入生产工具。结果逐库列出。
+
+| 状态 | 维护动作 |
+| --- | --- |
+| `pinned` | 仍指向相同提交。 |
+| `revision_changed` | 版本号相同，检查提交差异。本地历史完整时，`readme_only=true` 表示只改了首页，可保留原固定版本。 |
+| `version_changed` | 对照发行说明、数据格式与迁移要求，评估是否采纳。 |
+| `review_contract` | 核对包名、Python 约束、命令、依赖组和版本。先解决接口变化。 |
+| `unavailable` | 未能验证，检查网络、工作树和版本来源。保留现有清单。 |
+
+决定采纳后，**一次只选择一个已审核的公开提交**。下面以 NTL 为例，将 `FULL_COMMIT` 替换为核实过的完整提交号。在干净的 Agent 分支操作，使用独立测试环境。
+
+```sh
+python scripts/providers.py --github --prepare ntl@FULL_COMMIT
+git diff -- src/grits_agent/versions.json pyproject.toml
+python -m pip install ".[dev,agent]"
+python -m pytest -q -p no:cacheprovider tests/test_client.py tests/test_planning.py tests/test_updates.py tests/test_mcp.py
+```
+
+`--prepare` 再次核对远端 main 和接口，仅修改本地 Agent 清单及相应的直接读取依赖。远端已移动时需重审。脚本不会修改其他仓库、提交、推送或发布。元数据一致只说明可以进入测试。
+
+在独立环境验证该工具的安装和命令，重跑受影响的生产端微型样本、原生读取和回归测试。对照旧立方体的空间参考、单位、时间标签、质量规则及缺测口径。若涉及格式迁移，另写迁移说明并单独验证。通过 Agent 的 PR 和兼容性检查后，再让用户[按需更新](../USAGE.zh-CN.md#更新已安装的工具)。回退时恢复已验证的 Agent 版本及其清单，保留原数据。
+
 ## 新增独立工具
 
 1. 在新工具自己的仓库维护生产代码、安装包、许可和质量验证。记录一个通过测试且可公开下载的提交。

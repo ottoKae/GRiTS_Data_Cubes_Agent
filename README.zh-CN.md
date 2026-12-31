@@ -46,11 +46,12 @@ USGS Landsat、NASA OPERA、HLS、Black Marble 和激光雷达产品，Planet La
 flowchart TD
     A["AI 助手"] -->|"只读 MCP"| G["GRiTS Agent"]
     B["Python 或命令行"] --> G
-    G --> P["产品与版本"]
+    G --> P["已验证的版本清单"]
     G --> Q["选择坐标和时间"]
-    P -. "按需安装" .-> R["独立的工具仓库"]
+    P -. "按需安装或更新" .-> R["各数据源工具"]
     R -. "本地建库" .-> L[("时序立方体")]
     Q --> F["格网与质量检查"]
+    F --> D["待检索时段"]
     F --> V["按源返回时序"]
     V --> M["比较共同合格的 UTC 月份"]
     F ---|"读取"| L
@@ -58,20 +59,21 @@ flowchart TD
     classDef read fill:#e6f5f4,stroke:#14857d,color:#114640
     classDef build fill:#eaf2fc,stroke:#426ba6,color:#172f56
     class G hub
-    class Q,F,V,M read
+    class Q,F,V,M,D read
     class P,R,L build
 ```
 
-实线表示查询和数据流向，虚线表示需要用户另行执行的操作。每个工具负责自己的数据立方体。GRiTS Agent 在原位置读取支持的归档，保留各自的单位、质量检查和观测时间。
+**统一入口，独立发版。** 每个数据源在自己的仓库维护和建库。Agent 通过[版本清单](src/grits_agent/versions.json)选用已验证的提交，直接读取登记的本地归档。实线表示读取和规划，虚线表示需要用户另行执行的操作。
 
 | 任务 | 当前能力 |
 | --- | --- |
-| 选工具、装软件 | 12 份产品说明、7 组任务组合，选中的工具各用一个隔离环境 |
+| 管理工具 | 12 个工具、7 组任务组合，各用独立环境。运行 `grits update` [预览更新](docs/USAGE.zh-CN.md#更新已安装的工具) |
+| 检查缺口 | [识别本地归档，规划待检索时段](docs/USAGE.zh-CN.md#规划待检索时段)，支持 19 个变量，不下载或下单 |
 | 复算深圳湾案例 | S2 和 HLS 各 108 个月的合格标记，无需账户、影像和 AI 模型 |
 | 直接读取 8 类归档 | S1 的 VV/VH、配对 SCL 的 S2 NDVI、HLS NDVI、S5P OFFL 对流层 NO₂、Landsat 红光与 NDVI、夜光 A1–A4 辐亮度、S3 地表温度、ERA5 逐小时近地面变量 |
 | 接入其他时序 | 登记一份[小型表格](docs/USAGE.zh-CN.md#接入表格)，声明单位、空间范围、有效数量和日期 |
 
-[如何新增工具](docs/specification/README.zh-CN.md) · [原 S1/S2 读取器存档](https://github.com/ottoKae/GRiTS-Resolver)
+[审核工具更新](docs/specification/README.zh-CN.md#审核工具更新) · [新增工具](docs/specification/README.zh-CN.md#新增独立工具) · [原 S1/S2 读取器存档](https://github.com/ottoKae/GRiTS-Resolver)
 
 ## 选择数据工具
 
@@ -168,7 +170,7 @@ print(counts["any_pass"], counts["expected"])
 grits --workspace cubes query --lon 113.971149 --lat 22.527422 --start 2025-12-01 --end 2026-01-01 --variables landsat.ndvi ntl.a2 s3.lst era5.t2m --coverage
 ```
 
-查询包含 12 月 1 日，不含下一年 1 月 1 日。去掉 `--coverage` 可查看逐条记录，换成 `--compare` 可找出四条时序都有合格记录的月份。省略 `--variables` 及其变量列表可查询全部已登记变量。[对照 S2 和 HLS](docs/USAGE.zh-CN.md#原生格网)
+查询包含 12 月 1 日，不含下一年 1 月 1 日。把 `--coverage` 换成 `--plan` 检查缺口，换成 `--compare` 对比共同合格的月份，去掉它则查看逐条记录。省略 `--variables` 及其变量列表可查询全部已登记变量。[对照 S2 和 HLS](docs/USAGE.zh-CN.md#原生格网)
 
 ## AI Agent
 

@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 import venv
@@ -50,6 +51,59 @@ def _requirement(spec):
 
 def _bin(folder, name):
     return folder / ("Scripts" if os.name == "nt" else "bin") / (name + (".exe" if os.name == "nt" else ""))
+
+
+def _managed(folder):
+    """Recognise completed installs without starting a provider interpreter."""
+    if not re.fullmatch(r"(?:[a-f0-9]{40}|[a-f0-9]{64})(?:\+[\w.-]+)*", folder.name):
+        return False
+    marker = folder / ".grits-ready"
+    return (
+        not folder.is_symlink()
+        and not folder.is_junction()
+        and marker.is_file()
+        and not marker.is_symlink()
+        and marker.stat().st_size <= 64
+        and marker.read_bytes() == folder.name.split("+")[0].encode("ascii")
+        and _bin(folder, "python").is_file()
+    )
+
+
+def updates(sources=(), profile=None):
+    """Compare local environment markers to this Agent's pins. Never contact upstream."""
+    results = []
+    for spec in plan(sources, profile if sources or profile is not None else "all"):
+        target = _directory(spec)
+        installed = (
+            sorted(p.name for p in target.parent.iterdir() if _managed(p)) if target.parent.is_dir() else []
+        )
+        if target.exists() or target.is_symlink():
+            ready = target.name in installed and all(_bin(target, c).is_file() for c in spec["commands"])
+            state = "current" if ready else "incomplete"
+        else:
+            state = "change_required" if installed else "not_installed"
+        results.append(
+            {
+                "id": spec["id"],
+                "version": spec["version"],
+                "target": target.name,
+                "installed": installed,
+                "state": state,
+            }
+        )
+    return results
+
+
+def update(sources=(), profile=None):
+    """Install changed pins side by side only for previously managed tools."""
+    rows = updates(sources, profile)
+    blocked = [r["id"] for r in rows if r["state"] == "incomplete"]
+    if blocked:
+        raise ValueError("Inspect incomplete target environments first: " + ", ".join(blocked))
+    selected = [r["id"] for r in rows if r["state"] == "change_required"]
+    if selected:
+        install(selected)
+    return {"updated": selected, "providers": updates(sources, profile)}
 
 
 def _check(folder, spec):

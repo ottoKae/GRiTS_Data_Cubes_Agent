@@ -50,6 +50,12 @@ codex mcp add grits-local -- /absolute/path/to/python -I -B -m grits_agent --wor
 
 先从 `local_catalog` 核对 `landsat.ndvi`、`ntl.a2`、`s3.lst` 和 `era5.t2m`。调用 `query_series` 时设 `window_m=0`，先取 `view="coverage"`，再取 `view="compare"`。缺少归档时说明缺哪一类。地表温度区分昼夜，共同月份仅要求各来源在该月有一条合格记录。建议每次最多请求十天的逐小时明细。[登记方法与取样规则](USAGE.zh-CN.md#一个坐标查四个来源)
 
+### 先查本地缺口
+
+*“下载之前，先查这个位置 2017 至 2025 年的本地数据。各产品还需要检索哪些时段？”*
+
+先检查 `local_catalog` 返回的 `reader_issues`，把 S2/SCL 版本不匹配与数据缺口分开报告，保留现有环境。从 `plannable` 选择变量，缺少的输入也要显式列出。调用 `query_series`，设 `view="plan"`，UTC 日期从 `2017-01-01` 到 `2026-01-01`，不含结束日。分开报告本地登记、待选轨道或瓦片、全部未通过质控的时段和待检索窗口。逐景产品的空月份只提示应核对目录，不能据此断言线上有数据、推算文件数和费用或认定用户批准下载。超过 250 个窗口请分段查询。MCP 无权扫描目录、修改登记或运行建议中的帮助命令。[规划口径](USAGE.zh-CN.md#规划待检索时段)
+
 ## 断开服务
 
 移除服务时按名称执行 `codex mcp remove grits` 或 `codex mcp remove grits-local`。这一步不改变数据立方体和 Python 环境。

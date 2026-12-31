@@ -5,10 +5,12 @@ import json
 import math
 import re
 from datetime import date
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
 from . import series
-from .manager import plan
+from .discovery import discover
+from .manager import plan, updates
 
 KINDS = ("case", "table", "s1", "s2", "scl", "hls", "s5p", "landsat", "ntl", "s3", "era5")
 BATCHES = {"ntl", "s3"}
@@ -56,6 +58,40 @@ def _check(kind, path):
 
         return catalog_keys(kind, path)
     return FIXED.get(kind, set())
+
+
+def _s2_issue(roots):
+    """Check only the versions bound by the SCL contract. The reader still verifies all artifacts."""
+    if "s2" not in roots:
+        return None
+    if "scl" not in roots:
+        return {"status": "needs_companion", "required": "scl"}
+    marker = roots["scl"] / "companion.json"
+    mismatch = {}
+    try:
+        if marker.resolve() != marker:
+            raise ValueError("External SCL marker")
+        metadata = json.loads(marker.read_bytes())
+        if metadata["state"] != "published" or metadata["contract_version"] != 1:
+            raise ValueError("Check SCL publication")
+        for name in ("zarr", "xarray", "numcodecs"):
+            required = metadata["environment"][name]
+            try:
+                installed = version(name)
+            except PackageNotFoundError:
+                installed = None
+            if installed != required:
+                # Only disclose package versions, never arbitrary marker strings or paths.
+                numeric = r"[0-9]{1,6}(?:\.[0-9]{1,6}){1,3}(?:(?:a|b|rc|\.dev|\.post)[0-9]{1,6})?"
+                mismatch[name] = {
+                    "required": required if re.fullmatch(numeric, required) else None,
+                    "installed": installed if installed and re.fullmatch(numeric, installed) else None,
+                }
+    except (ValueError, OSError, TypeError, KeyError):
+        return {"status": "unavailable", "reason": "check_companion"}
+    if mismatch:
+        return {"status": "unavailable", "reason": "reader_version_mismatch", "dependencies": mismatch}
+    return None
 
 
 def _day(text):
@@ -116,6 +152,8 @@ class GRiTS:
     tools = staticmethod(series.tools)
     shenzhen = staticmethod(series.shenzhen)
     plan = staticmethod(plan)
+    updates = staticmethod(updates)
+    discover = staticmethod(discover)
 
     @staticmethod
     def point(lon, lat, window_m=0):
@@ -196,18 +234,35 @@ class GRiTS:
         for kind, folder in self._roots().items():
             try:
                 result[kind] = _check(kind, folder)
-            except (ValueError, OSError):
+            except (ValueError, OSError, ImportError, KeyError):
                 result[kind] = None
         return result
 
     def catalog(self):
+        return self._status(self._inventory())
+
+    @staticmethod
+    def _status(state):
+        return {k: "registered" if keys is not None else "unavailable" for k, keys in state.items()}
+
+    def inventory(self):
+        """Separate the local registrations from variables the client can plan."""
+        from .acquisition import PRODUCTS
+
+        state = self._inventory()
+        issue = _s2_issue(self._roots())
         return {
-            k: "registered" if keys is not None else "unavailable" for k, keys in self._inventory().items()
+            "inputs": self._status(state),
+            "reader_issues": {"s2.ndvi": issue} if issue else {},
+            "variables": self._variables(state),
+            "plannable": sorted(PRODUCTS),
         }
 
     def available_variables(self):
         """List only variable names. A registration does not promise coverage."""
-        state = self._inventory()
+        return self._variables(self._inventory())
+
+    def _variables(self, state):
         result = set().union(*(keys for keys in state.values() if keys))
         if state.get("scl") is None:
             result.discard("s2.ndvi")
@@ -243,11 +298,24 @@ class GRiTS:
 
     def timeseries(self, aoi, start, end, variables=None, *, tile=None, track=None):
         """Keep each measurement separate and select UTC labels in [start, end)."""
+        return self._read(aoi, start, end, variables, tile, track, planning=False)
+
+    def acquisition_plan(self, aoi, start, end, variables=None, *, tile=None, track=None):
+        """Propose catalogue checks from local evidence. No remote calls or downloads."""
+        if self.workspace is None:
+            raise ValueError("Choose a workspace explicitly before planning")
+        return self._read(aoi, start, end, variables, tile, track, planning=True)
+
+    def _read(self, aoi, start, end, variables, tile, track, *, planning):
         aoi = self.point(**aoi)
         if _day(start) >= _day(end):
             raise ValueError("Start must precede the exclusive end")
         if variables is None:
             variables = self.available_variables()
+            if planning and not variables:
+                raise ValueError(
+                    "No local variables available. Choose --variables from catalog list (plannable)."
+                )
         ids = {p["id"] for p in self.tools()}
         if (
             not isinstance(variables, (tuple, list))
@@ -263,30 +331,32 @@ class GRiTS:
         groups = {}
         if "table" in roots:
             groups = _table(roots["table"], aoi, start, end, variables)
-        requested = set()
-        for kind in {v.split(".")[0] for v in variables} & roots.keys():
-            requested.update(_check(kind, roots[kind]).intersection(variables))
-        if requested & groups.keys():
-            raise ValueError("Both table and native archive match. Use separate workspaces.")
-        if requested:
-            from .native import query
-
-            root_map = {}
-            if "s2.ndvi" in requested and "scl" in roots:
-                _check("scl", roots["scl"])
-                entry = json.loads((self._index() / "scl.json").read_text(encoding="utf-8"))
-                if "old_roots" in entry:
-                    root_map = {
-                        _local(old): roots[k]
-                        for old, k in zip(entry["old_roots"], ("s2", "scl"), strict=True)
-                    }
-            groups.update(query(roots, aoi, start, end, requested, tile=tile, track=track, root_map=root_map))
+        table = set(groups)
+        for kind in sorted({v.split(".")[0] for v in variables} & roots.keys()):
+            keys = {v for v in variables if v.startswith(kind + ".")}
+            try:
+                requested = _check(kind, roots[kind]) & keys
+                if not requested:
+                    continue
+                if requested & table:
+                    raise ValueError("Both table and native archive match. Use separate workspaces.")
+                if planning and kind == "s2" and (issue := _s2_issue(roots)):
+                    groups["s2.ndvi"] = issue
+                    continue
+                groups.update(self._native(roots, aoi, start, end, requested, tile, track))
+            except (ImportError, OSError, KeyError, ValueError, RuntimeError) as exc:
+                if not planning or keys & table:
+                    raise
+                # Broken inputs or missing readers are never evidence for a download.
+                reason = "check_reader" if isinstance(exc, ImportError) else "check_input"
+                for key in keys:
+                    groups[key] = {"status": "unavailable", "reason": reason}
         for key in variables:
             group = groups.get(key)
             if group is None:
                 groups[key] = {"status": "missing_input"}
                 continue
-            if group.get("status") in ("needs_selection", "outside_grid"):
+            if "records" not in group:
                 continue
             records = group["records"]
             records.sort(key=lambda r: r["date"])
@@ -301,7 +371,31 @@ class GRiTS:
             group.update(
                 status=state, returned=len(records), accepted=accepted, rejected=len(records) - accepted
             )
-        return {"mode": "local", "aoi": aoi, "start": start, "end_exclusive": end, "series": groups}
+        result = {
+            "mode": "local",
+            "aoi": aoi,
+            "start": start,
+            "end_exclusive": end,
+            "series": {key: groups[key] for key in variables},
+        }
+        if planning:
+            from .acquisition import build
+
+            return build(result, roots, table, tile, track)
+        return result
+
+    def _native(self, roots, aoi, start, end, requested, tile, track):
+        from .native import query
+
+        root_map = {}
+        if "s2.ndvi" in requested and "scl" in roots:
+            _check("scl", roots["scl"])
+            entry = json.loads((self._index() / "scl.json").read_text(encoding="utf-8"))
+            if "old_roots" in entry:
+                root_map = {
+                    _local(old): roots[k] for old, k in zip(entry["old_roots"], ("s2", "scl"), strict=True)
+                }
+        return query(roots, aoi, start, end, requested, tile=tile, track=track, root_map=root_map)
 
     def coverage(self, aoi, start, end, variables=None, **kwargs):
         result = self.timeseries(aoi, start, end, variables, **kwargs)
