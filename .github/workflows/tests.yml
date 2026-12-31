@@ -56,4 +56,9 @@ jobs:
           packages = [f"{p['repository']}/archive/{p['revision']}.zip" for p in specs]
           subprocess.run([sys.executable, "-m", "pip", "install", *packages], check=True)
       - run: python -c "import grits_resolver, hlsgrits, s5p_grits, s1grits, s2grits"
+      - name: Check AEF spatial commands in an isolated provider environment
+        run: |
+          grits install aef --apply
+          grits run --command aef-grits-points aef -- --help
+          grits run --command aef-grits-grid aef -- --help
       - run: python -m pytest -q -p no:cacheprovider tests/test_producer_integration.py tests/test_native.py tests/test_exporters.py

@@ -17,7 +17,9 @@ grits run s2 -- --help
 
 可以选择具体 ID，也可以从 `optical`、`thermal`、`urban`、`radar`、`forest`、`atmosphere`、`phenology` 中选择一组，或用 `all` 查看全部。执行前请核对[固定版本清单](../src/grits_agent/versions.json)、运行环境和许可。工具提供多个命令时，请指定其中一个，例如 `grits run --command lidar-grits lidar -- --help`。
 
-安装程序使用当前解释器，在 `~/.grits/providers/ID/COMMIT` 建立隔离环境。核对版本和可执行命令后才标记为就绪。源码提交固定，间接依赖由 pip 在安装时解析。重复执行会复用已验收的环境。若安装中断，请先检查未完成的目录，仅移开该工具的对应版本后重试。实际运行工具可能使用账户、写文件或产生费用。
+安装计划列出各工具的可选依赖组。AEF 和 NTL 使用 `download`，PS 使用 `quad` 和 `scenes`，ERA5 使用 `spatial`，S5P 使用 `export`，PhenoCam 使用 `earthdata`。这些依赖包含 AEF 点位与格网命令需要的空间处理库。安装不会登录数据服务。
+
+每个工具使用当前 Python 解释器，在 `~/.grits/providers/ID/` 下建立独立环境。目录名由完整提交号和所选依赖组组成，例如 `COMMIT+download`。如已安装旧版基础包，再次执行 `grits install aef --apply` 即可为 AEF 建立完整环境，原目录会保留。重复安装时，客户端先核对版本和命令文件，再复用已有环境。源码提交固定，间接依赖由 pip 在安装时解析。若安装中断，请先检查并移开对应的未完成目录后重试。实际执行工具可能使用账户、写文件或产生费用。
 
 ## 接入表格
 

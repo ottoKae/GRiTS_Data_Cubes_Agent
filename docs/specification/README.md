@@ -59,6 +59,6 @@ The [offline checks](../../tests/test_series_guide.py) also verify unique IDs, b
 ## Add an independent tool
 
 1. Maintain the producer, packaging, license and QC in its own repository. Select a tested public commit.
-2. Add a validated profile to [tools.json](../../src/grits_agent/tools.json) and the matching ID, package, version, full commit, Python constraint and commands to [versions.json](../../src/grits_agent/versions.json). Update both directories in the READMEs and the tool count. The CLI, MCP and Python share these files.
+2. Add a validated profile to [tools.json](../../src/grits_agent/tools.json) and the matching ID, package, version, full commit, Python constraint, required installation extras and commands to [versions.json](../../src/grits_agent/versions.json). Update both directories in the READMEs and the tool count. The CLI, MCP and Python share these files.
 3. Test the plan, install and help command in a fresh environment. Add a [task profile](../../src/grits_agent/manager.py) only if useful. Users can select the new provider after updating the Agent without configuring another MCP server.
 4. Start with the [table contract](../USAGE.md#bring-a-table). For direct access add a reader and tiny producer-written fixtures. Verify the grid origin, units, time boundaries, validity and gaps. State the limits of real and synthetic checks separately.
