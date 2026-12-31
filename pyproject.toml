@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "grits-data-cubes-agent"
+version = "0.1.0rc1"
+description = "One local client for GRiTS Data Cubes, with read-only tools for AI hosts"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "LicenseRef-GRiTS-Noncommercial-1.0"
+license-files = ["LICENSE", "NOTICE.md"]
+authors = [{name = "ottoKae"}]
+
+[project.urls]
+Repository = "https://github.com/ottoKae/GRiTS_Data_Cubes_Agent"
+
+[project.optional-dependencies]
+agent = ["mcp>=1.25,<2"]
+native = [
+    "grits-resolver @ https://github.com/ottoKae/GRiTS-Resolver/archive/78aea9f59bd748a25cffaeb6b641e7c60a0dfbb8.zip",
+]
+s5p = [
+    "s5p-grits @ https://github.com/ottoKae/S5P-GRiTS/archive/0b4a8de91c65dcaa0c9c698d3798c2e035f0393734bd32ff7772ca55bf305974.zip",
+]
+dev = ["pytest>=8", "jsonschema>=4.18", "ruff>=0.11"]
+
+[project.scripts]
+grits = "grits_agent.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+grits_agent = ["*.json", "*.csv"]
+
+[tool.ruff]
+line-length = 110

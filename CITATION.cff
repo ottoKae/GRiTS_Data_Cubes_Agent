@@ -1,0 +1,14 @@
+cff-version: 1.2.0
+message: "Cite this software and the underlying products and tools used in your analysis."
+title: "GRiTS Agent for GRiTS Data Cubes"
+type: software
+version: "0.1.0rc1"
+authors:
+  - name: "ottoKae"
+repository-code: "https://github.com/ottoKae/GRiTS_Data_Cubes_Agent"
+license-url: "https://github.com/ottoKae/GRiTS_Data_Cubes_Agent/blob/main/LICENSE"
+keywords:
+  - Earth observation
+  - gridded time series
+  - data cubes
+  - Model Context Protocol

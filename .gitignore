@@ -14,7 +14,7 @@ dist/
 .mypy_cache/
 .coverage
 .DS_Store
-/.grits/
+.grits/
 /data/
 /local-exports/
 /agent-workspace/
@@ -26,3 +26,13 @@ dist/
 *.parquet
 *.tif
 *.zarr/
+.ipynb_checkpoints/
+*.csv
+!src/grits_agent/shenzhen.csv
+fine.json
+context.json
+landsat.json
+extra-qc.json
+planet.json
+lidar.json
+phenocam.json

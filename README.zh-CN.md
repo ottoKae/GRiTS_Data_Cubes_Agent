@@ -1,0 +1,181 @@
+<p align="center">
+  <img src="assets/grits-data-cubes.svg" width="313" alt="GRiTS Data Cubes">
+</p>
+<h1 align="center">GRiTS Agent</h1>
+<p align="center">
+  <strong>一次安装，按位置和时间查询多源遥感数据</strong><br>
+  <em>Gridded Time Series · Python · CLI · MCP</em>
+</p>
+<p align="center">
+  <a href="pyproject.toml"><img src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&amp;logoColor=white" width="95" alt="Python 3.12"></a>
+  <a href="#ai-agent"><img src="https://img.shields.io/badge/MCP-read--only-117971" width="99" alt="MCP read-only"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GRiTS%20NC-355977" width="113" alt="Noncommercial"></a>
+</p>
+
+<p align="center"><strong>简体中文</strong> · <a href="README.md">English</a></p>
+
+<p align="center"><a href="#深圳湾多源时间序列">深圳湾</a> · <a href="#选择数据工具">12 个工具</a> · <a href="#快速开始">快速开始</a> · <a href="#ai-agent">AI Agent</a> · <a href="docs/specification/README.zh-CN.md">规范</a> · <a href="docs/LICENSING.zh-CN.md">非商业许可</a></p>
+
+🛰️ **找工具**　从 12 个独立维护的项目中选择产品，在同一条命令行里按需安装。<br>
+📦 **查时序**　先用随包附带的深圳湾月历验证覆盖，再按坐标和日期读取自己的本地数据立方体。
+
+## 深圳湾多源时间序列
+
+**12 个工具看深圳湾。** Landsat 记录了 1973 至 2025 年间的岸线变化。沿着图中的十字往下看，2017–2025 年的 108 个月里，S2 样本有 58 个月通过筛选，HLS 又覆盖了 31 个月。两者合计有 **89 个月**可读到 NDVI。
+
+<p align="center">
+  <a href="assets/shenzhen-series.zh-CN.png">
+    <picture>
+      <source media="(max-width: 600px)" srcset="assets/shenzhen-series-mobile.zh-CN.png">
+      <img src="assets/shenzhen-series.zh-CN.png" width="100%" alt="深圳湾 Landsat 岸线与八组跨年时序。S2 和 HLS 合计覆盖 89 个月。下方列出 23 景 PlanetScope 选片、GEDI 与 ATL08 观测日。图幅内没有匹配的 PhenoCam 站点。">
+    </picture>
+  </a>
+</p>
+
+**图例**　十字标记 270 米见方样区。两行 NDVI 使用同一刻度，分别统计。HLS 也使用 Sentinel-2 影像。末四行在各自格网上取每月 1–5 日的数据。轴下的叉号表示未通过筛选，空心圆表示样本无记录。
+
+**覆盖核查**　11 个工具提供了观测值、再分析数据或样本统计。下方按月列出 2025 年的 PlanetScope 选景数和 2021 年的激光雷达观测天数。PhenoCam 在 15.36 公里图幅内没有匹配站点。
+
+[12 项核对结果](docs/SHENZHEN.zh-CN.md) · [样区三图对照](docs/SHENZHEN.zh-CN.md#固定样区的三种时间尺度) · [离线 Notebook](examples/shenzhen_bay.ipynb) · [查看大图](assets/shenzhen-series.zh-CN.png)
+
+USGS Landsat、NASA OPERA、HLS、Black Marble 和激光雷达产品，Planet Labs 选景与 PhenoCam Network 站点目录。图中使用经处理的 Copernicus Sentinel 2017–2025 年数据与 Copernicus 气候变化服务信息。AlphaEarth Foundations 卫星嵌入数据由 Google 与 Google DeepMind 制作。[来源与署名](docs/SHENZHEN.zh-CN.md#署名)
+
+## GRiTS Agent 如何工作
+
+```mermaid
+flowchart TD
+    A["AI 助手"] -->|"只读 MCP"| G["GRiTS Agent"]
+    B["Python 或命令行"] --> G
+    G --> P["产品与版本"]
+    G --> Q["选择坐标和时间"]
+    P -. "按需安装" .-> R["独立的工具仓库"]
+    R -. "本地建库" .-> L[("时序立方体")]
+    Q --> F["格网与质量检查"]
+    F --> V["按源返回时序"]
+    F ---|"读取"| L
+    classDef hub fill:#ffede0,stroke:#d96916,color:#5b2d00,stroke-width:2px
+    classDef read fill:#e6f5f4,stroke:#14857d,color:#114640
+    classDef build fill:#eaf2fc,stroke:#426ba6,color:#172f56
+    class G hub
+    class Q,F,V read
+    class P,R,L build
+```
+
+实线表示查询和数据流向，虚线表示需要用户另行执行的操作。每个工具负责自己的数据立方体。GRiTS Agent 在原位置读取支持的归档，保留各自的单位、质量检查和观测时间。
+
+| 任务 | 当前能力 |
+| --- | --- |
+| 选工具、装软件 | 12 份产品说明、7 组任务组合，选中的工具各用一个隔离环境 |
+| 复算深圳湾案例 | S2 和 HLS 各 108 个月的合格标记，无需账户、影像和 AI 模型 |
+| 读取原生归档 | S1 月度 VV/VH、配对 SCL 后的 S2 逐景 NDVI、HLS 月度 NDVI 和 S5P OFFL 对流层 NO₂ 柱浓度 |
+| 接入其他时序 | 登记一份[小型表格](docs/USAGE.zh-CN.md#接入表格)，声明单位、空间范围、有效数量和日期 |
+
+[如何新增工具](docs/specification/README.zh-CN.md) · [原 S1/S2 读取器存档](https://github.com/ottoKae/GRiTS-Resolver)
+
+## 选择数据工具
+
+12 个项目可独立使用。先选观测量，再看时间粒度、格网和获取条件。点击名称进入对应项目的中文说明。
+
+[数据立方体规范 v0.1 草案](docs/specification/README.zh-CN.md) · [机器可读目录](src/grits_agent/tools.json)
+
+[地表影像](#地表影像) · [温度与环境](#温度与环境) · [物候、高度与嵌入](#物候高度与嵌入)
+
+### 地表影像
+
+| 任务与工具 | 数据、格网与获取方式 |
+| --- | --- |
+| [S1-GRiTS](https://github.com/ottoKae/S1-GRiTS/blob/main/README.zh-CN.md)<br>雷达观测 | OPERA RTC-S1 按 MGRS 瓦片和轨道组织，读取单景或月合成 VV、VH。ASF 公开获取，Zarr 归档。 |
+| [S2-GRiTS](https://github.com/ottoKae/S2-GRiTS/blob/main/README.zh-CN.md)<br>多光谱单景 | Sentinel-2 L2A 按 MGRS 瓦片组织。10、20、60 m 各层分别写入 Zarr，保留 SCL。Earth Search 免登录。 |
+| [LandSat-GRiTS](https://github.com/ottoKae/LandSat-GRiTS/blob/main/README.zh-CN.md)<br>跨年代对照 | 按 MGRS 范围归档 Landsat 逐景 Zarr。区分 60 m MSS L1 与 30 m 多光谱 L2。可用 Planetary Computer，部分 AWS 路线按请求计费。 |
+| [HLS-GRiTS](https://github.com/ottoKae/HLS-GRiTS/blob/main/README.zh-CN.md)<br>光学协调 | NASA HLS 将 Landsat L30 和 Sentinel-2 S30 协调到 30 m。按 MGRS 瓦片查看单景或月合成，输出 GeoTIFF、Zarr。需 Earthdata Login。 |
+| [PS-GRiTS](https://github.com/ottoKae/PS-GRiTS/blob/main/README.md)<br>PlanetScope | PSScene 按景保存 TIFF，Basemap 按期和原生 Quad 建库。在线检索需 Planet 账户与 API 密钥，下载受授权和额度限制。 |
+
+### 温度与环境
+
+| 任务与工具 | 数据、格网与获取方式 |
+| --- | --- |
+| [S3-GRiTS](https://github.com/ottoKae/S3-GRiTS/blob/main/README.zh-CN.md)<br>地表温度 | Sentinel-3 SLSTR 约 1 km 条带按过境保存。原生记录进 Parquet，0.01° 目标格进 Zarr。可从 Planetary Computer 匿名取件。 |
+| [ERA5-GRiTS](https://github.com/ottoKae/ERA5-GRiTS/blob/main/README.md)<br>逐小时气象 | NSF NCAR GDEX 的 ERA5 再分析。保留 0.25° 格点，按 UTC 小时读取 2 m 气温、风场等，Zarr 归档。无需 CDS 账户。 |
+| [NTL-GRiTS](https://github.com/ottoKae/NTL-GRiTS/blob/main/README.zh-CN.md)<br>夜间灯光 | NASA Black Marble A1–A4 按原生 15″ 格网保存到 Zarr。区分日观测、日校正、月合成和年合成。下载需 Earthdata Login。 |
+| [S5P-GRiTS](https://github.com/ottoKae/S5P-GRiTS/blob/main/README.zh-CN.md)<br>大气成分与云 | Sentinel-5P L3 按过境写入 Zarr，在 1° 窗口内以 0.01° 采样。可取 NO₂、SO₂、CO、吸收性气溶胶指数和云分数。需获授权的 Earth Engine 项目。 |
+
+### 物候、高度与嵌入
+
+| 任务与工具 | 数据、格网与获取方式 |
+| --- | --- |
+| [PhenoCam-GRiTS](https://github.com/ottoKae/PhenoCam-GRiTS/blob/main/README.zh-CN.md)<br>地面物候 | 按站点、相机视场和 ROI 读取逐日绿度表，关联照片与掩膜。Network 免登录，ORNL 的受保护文件需 Earthdata Login。 |
+| [LiDAR-GRiTS](https://github.com/ottoKae/LiDAR-GRiTS/blob/main/README.zh-CN.md)<br>冠层与地形 | 用 MGRS 选区，按年将 GEDI 足迹、ATL08 沿轨分段、GLAS 观测点分别存入 GeoParquet。CMR 公开检索，下载需 Earthdata Login。 |
+| [AEF-GRiTS](https://github.com/ottoKae/AEF-GRiTS/blob/main/README.zh-CN.md)<br>地表特征 | Google Satellite Embedding V1 每年每个原生 UTM 10 m 像元有 64 个分量。点存 Parquet，格网存 Zarr 或 GeoTIFF。在线获取需获授权的 Earth Engine 项目。 |
+
+## 数据立方体结构
+
+一条栅格观测由时间标签和参考格网上的行列位置确定，轨道、波段等维度随产品保留。站点、激光足迹和气象节点使用各自的观测几何。同一个坐标可以选取多源观测，实际覆盖面积仍有差异。
+
+| 格网参考 | 深圳湾中心点对应的空间范围 | 时间标签 |
+| --- | --- | --- |
+| S1 · MGRS 49QHE，升轨 11 | 30 米格网，9 × 9 像元 | 历月 |
+| S2 · 同一 MGRS 样区 | 10 米格网，27 × 27 像元，SCL 为 20 米 | UTC 逐景 |
+| HLS · 同一方形样区 | 30 米格网，9 × 9 像元 | 案例按景统计，原生读取器按月读取 |
+| S5P · 0.01° L3 格网 | 包含中心点的一个格元 | UTC 逐次过境 |
+
+## 数据质量与时间序列
+
+深圳湾光学样区每景至少有 80% 的像元通过相应的质量筛选才计入。S2 需要 729 个像元中的至少 584 个，HLS 需要 81 个中的至少 65 个。公开月历统计每月至少有一景合格的月份。HLS 月度立方体另有合成规则，结果可能不同。
+
+缺少输入、当期无记录、已有记录但未通过质控分开报告。有效零值保留为零。同月合格不代表同日观测，S2 与 HLS 还可能共享原始影像。[样本与质控口径](docs/SHENZHEN.zh-CN.md)
+
+## 快速开始
+
+建议使用独立的 Python 3.12 环境。基础客户端没有第三方运行时依赖。首次安装需要联网，下面的查询和安装预览均可离线运行。
+
+```sh
+python -m pip install "grits-data-cubes-agent @ https://github.com/ottoKae/GRiTS_Data_Cubes_Agent/archive/refs/heads/main.zip"
+grits shenzhen
+grits tools temperature
+grits install --profile optical
+```
+
+最后一条命令只预览安装方案。需要安装某个工具并检查帮助时，再手动执行以下命令。数据访问、额度和订单由各工具管理。
+
+```sh
+grits install hls --apply
+grits run hls -- --help
+```
+
+## 脚本示例
+
+**复算深圳湾覆盖月份**。[公开标记表](src/grits_agent/shenzhen.csv)仅包含月份和两组是否合格的标记。
+
+```python
+from grits_agent import GRiTS
+
+client = GRiTS()
+counts = client.shenzhen()
+print(counts["both"], counts["s2_only"], counts["hls_only"], counts["neither"])
+# 53 5 31 19
+print(counts["any_pass"], counts["expected"])
+# 89 108
+```
+
+**在登记过的工作区内查询**。先按[本地使用指南](docs/USAGE.zh-CN.md)安装可选读取器并登记归档。时间范围包含开始日期，不含结束日期。
+
+```sh
+grits --workspace study query --lon 113.971149 --lat 22.527422 --window-m 270 --start 2017-01-01 --end 2026-01-01 --tile 49QHE --variables s2.ndvi hls.ndvi --compare
+```
+
+## AI Agent
+
+可以向支持 MCP 的助手提问，*“深圳湾案例中，HLS 比 S2 多覆盖了几个月？请列出共同覆盖和缺口。”* 助手调用 `shenzhen_coverage` 实时复算，得到 **HLS 新增 31 个月**、共同合格 53 个月、两者均未合格 19 个月。
+
+```sh
+python -m pip install "grits-data-cubes-agent[agent] @ https://github.com/ottoKae/GRiTS_Data_Cubes_Agent/archive/refs/heads/main.zip"
+codex mcp add grits -- grits mcp
+```
+
+AI 客户端负责理解问题，GRiTS 提供只读工具和查询提示词。默认只开放随包附带的产品信息、公开合格标记和模拟案例。请让客户端能在 PATH 中找到该环境，或[配置解释器绝对路径](docs/AGENT.zh-CN.md)。[Codex 技能](.agents/skills/grits-agent/SKILL.md)
+
+## 文档与引用
+
+[本地查询](docs/USAGE.zh-CN.md) · [AI 接入](docs/AGENT.zh-CN.md) · [数据规范](docs/specification/README.zh-CN.md) · [引用](CITATION.cff) · [版本记录](CHANGELOG.md) · [安全说明](SECURITY.md)
+
+按 [GRiTS 非商业软件许可 1.0](LICENSE)，独立非商业科研、教学和个人学习可以免费使用。**禁止商用及有偿交付。** 历史授权和第三方条款继续有效，数据来源请分别引用。[许可说明](docs/LICENSING.zh-CN.md) · [署名](NOTICE.md)
