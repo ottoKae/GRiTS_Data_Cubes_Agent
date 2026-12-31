@@ -42,6 +42,14 @@ codex mcp add grits-local -- /absolute/path/to/python -I -B -m grits_agent --wor
 
 This adds `local_catalog`, `query_series` and `local_case` for that workspace. Start with coverage and check spatial support. Ask for records only when authorized. The service omits source IDs and raw paths. It may send coordinates, variable names, units, coverage, dates and values to the host. Requests for more than 250 records per variable must use a narrower interval. Use the CLI for detailed provenance or errors. Keep all credentials, private identifiers and paths out of metadata.
 
-`needs_selection` asks for a tile or track. `outside_grid` means the projected grid does not cover the full window. `missing_input` needs registration or an export. `outside_sample` is outside the case period. `no_record` means no observation. `rejected` means records exist but none passed. `partial` indicates a mixture of accepted and unavailable records or expected slots. `pass` may include zero. Only the case defines expected calendar slots. A local archive query reports what it returned.
+`needs_selection` asks for a tile or track. `outside_grid` means the required window, cell or global weather node falls outside the archive. `missing_input` needs registration or an export. `outside_sample` is outside the case period. `no_record` means no observation. `rejected` means records exist but none passed. `partial` indicates a mixture of accepted and unavailable records or expected slots. `pass` may include zero. ERA5 also reports expected and missing UTC hours. Other local series count returned records. S3 separately counts passes without coverage.
+
+### Ask about one point
+
+*“At 113.971149° E, 22.527422° N from 1 December 2025 to 1 January 2026 exclusive, which months have Landsat NDVI, corrected night lights, surface temperature and 2 m air temperature? Show the quality counts first.”*
+
+Check `local_catalog` for `landsat.ndvi`, `ntl.a2`, `s3.lst` and `era5.t2m`. Call `query_series` with `window_m=0` and `view="coverage"`, then `view="compare"`. State which archives are missing. Keep day and night passes separate when interpreting LST. A shared month only requires one accepted label per series. Request at most ten days of detailed hourly data at a time. [Reader rules and registration](USAGE.md#one-point-four-sources)
+
+## Disconnect
 
 To disconnect a server, use `codex mcp remove grits` or `codex mcp remove grits-local` for the chosen name. This leaves the cubes and Python environments untouched.

@@ -63,6 +63,10 @@
       {
         "name": "SCL",
         "unit": "class"
+      },
+      {
+        "name": "scene NDVI",
+        "unit": "1"
       }
     ],
     "quality": {
@@ -105,6 +109,18 @@
       },
       {
         "name": "QA_PIXEL",
+        "unit": "bitmask"
+      },
+      {
+        "name": "L2 near infrared",
+        "unit": "reflectance"
+      },
+      {
+        "name": "L2 NDVI",
+        "unit": "1"
+      },
+      {
+        "name": "QA_RADSAT",
         "unit": "bitmask"
       }
     ],
@@ -149,6 +165,10 @@
       {
         "name": "Fmask",
         "unit": "bitmask"
+      },
+      {
+        "name": "monthly NDVI",
+        "unit": "1"
       }
     ],
     "quality": {
@@ -231,6 +251,10 @@
       {
         "name": "confidence",
         "unit": "bitmask"
+      },
+      {
+        "name": "day or night phase",
+        "unit": "class"
       }
     ],
     "quality": {
@@ -270,6 +294,18 @@
       {
         "name": "10 m wind components",
         "unit": "m/s"
+      },
+      {
+        "name": "2 m dew point temperature",
+        "unit": "K"
+      },
+      {
+        "name": "surface pressure",
+        "unit": "Pa"
+      },
+      {
+        "name": "mean sea level pressure",
+        "unit": "Pa"
       }
     ],
     "quality": {
@@ -308,6 +344,14 @@
       },
       {
         "name": "Mandatory_Quality_Flag",
+        "unit": "class"
+      },
+      {
+        "name": "QF_Cloud_Mask",
+        "unit": "bitmask"
+      },
+      {
+        "name": "snow-free composite quality",
         "unit": "class"
       }
     ],

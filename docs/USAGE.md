@@ -48,6 +48,60 @@ February 2024 is the only common month. January has a rejected radar record and 
 
 Omit `--variables` for a point and date query across all registered variables. Supply the exact 90 m width for this table. Projected rasters default to the containing cell. S1 and S2 select a unique matching tile automatically. Ambiguous tiles or tracks produce `needs_selection` and choices. Specify `--tile` or `--track` and query again. A projected grid that misses part of the window gives `outside_grid`.
 
+## One point, four sources
+
+Start with trusted **local** archives built by the individual tools. The client reads each in place. Replace the four path placeholders below. Install only the extras you need. The ERA5 reader opens surface Zarr subsets directly and needs no download client.
+
+```sh
+python -m pip install "grits-data-cubes-agent[landsat,ntl,s3,era5] @ https://github.com/ottoKae/GRiTS_Data_Cubes_Agent/archive/refs/heads/main.zip"
+grits init cubes
+grits --workspace cubes catalog add landsat TILE_DIRECTORY
+grits --workspace cubes catalog add ntl A2_BATCH
+grits --workspace cubes catalog add s3 SLSTR_BATCH
+grits --workspace cubes catalog add era5 ERA5_ROOT
+grits --workspace cubes catalog list
+grits --workspace cubes query --lon 113.971149 --lat 22.527422 --start 2025-12-01 --end 2026-01-01 --variables landsat.ndvi ntl.a2 s3.lst era5.t2m --coverage
+```
+
+Check the variable names in `catalog list`. Omit `--variables` and its list to use all available keys. With no width the same WGS84 point selects one cell or node per source. For this example the selected ERA5 node is 114° E, 22.5° N. The input dates are UTC labels in `[start, end)`. The measurements come from your workspace. The public Shenzhen Bay case has a separate sampling calendar and supplies no native cubes.
+
+| Input | What to register | Variable and time support |
+| --- | --- | --- |
+| `landsat` | One MGRS tile directory with `tm-l2/30m.zarr`, `etm-l2/30m.zarr`, `oli-l2/30m.zarr` or `mss-l1/60m.zarr`, or a single such store. Keep the adjacent commit ledger and referenced provenance. Use a completed snapshot. | `landsat.red` and `landsat.ndvi` per L2 scene, dimensionless. `landsat.mss_red_dn` returns L1 red DN at the centre cell. |
+| `ntl` | NTL-GRiTS native v3 batch with `catalog.parquet` and `hNNvNN/cube.zarr`. Each batch has one VNP46 Collection 002 product. | `ntl.a1` daily at-sensor, `ntl.a2` daily BRDF-corrected, `ntl.a3` monthly and `ntl.a4` annual radiance, in nW cm⁻² sr⁻¹. Check the actual `period_start` and `period_end_exclusive`. |
+| `s3` | S3-GRiTS LST v2 batch with `catalog.parquet` and `cube.zarr`. | `s3.lst` in K on the 0.01° target grid. Each pass carries phase, satellite and available uncertainty in K. The pass start determines selection. The point timestamp can differ. |
+| `era5` | ERA5-GRiTS root with `catalog.parquet` and its surface analysis stores inside the root. | Hourly `era5.t2m` and `era5.d2m` in K, `era5.u10` and `era5.v10` in m s⁻¹, `era5.sp` and `era5.msl` in Pa. |
+
+For more than one NTL or S3 batch use `--also` **during the initial registration**. These commands replace the two single-batch lines above. Python accepts `db.add("ntl", first, also=[second])`. The client rejects duplicate periods or passes, incompatible grids and mixtures of simulated and observed S3 batches.
+
+```sh
+grits --workspace cubes catalog add ntl A2_2024 --also A2_2025 --also A3_2025
+grits --workspace cubes catalog add s3 PASS_BATCH_1 --also PASS_BATCH_2
+```
+
+```python
+from grits_agent import GRiTS
+
+db = GRiTS("cubes")
+point = db.point(113.971149, 22.527422)
+dates = ("2025-12-01", "2026-01-01")
+variables = ["landsat.ndvi", "ntl.a2", "s3.lst", "era5.t2m"]
+
+print(db.coverage(point, *dates, variables)["series"])
+print(db.compare(point, *dates, variables))
+for key, series in db.timeseries(point, *dates, variables)["series"].items():
+    print(key, series["status"], series.get("unit"), series.get("records", [])[:2])
+```
+
+### Read the results
+
+* **Landsat.** Select the native cells in column, row order. Require stored presence and validity for the measurement and both QA bands. Require `QA_RADSAT = 0`. For L2, clear bits 0–5 of `QA_PIXEL` are required. Apply scale and offset first and keep reflectances in [0, 1]. Compute each cell's NDVI with a positive NIR plus red denominator before taking the window median. For MSS, exclude fill using bit 0. Its DN has no cloud-free or reflectance guarantee. [USGS quality bands](https://www.usgs.gov/landsat-missions/landsat-collection-2-quality-assessment-bands)
+* **Night lights.** Select the containing 15″ cell. A1 and A2 require finite nonnegative radiance, confident clear night, at least medium mask quality, and no shadow, cirrus or snow/ice flags. A1 requires `QF_DNB = 0`. A2 requires mandatory QA and snow flags of zero and uses the direct retrieval only. A3 and A4 use the snow-free all-angle composite with quality zero and a positive non-fill count. Select by the product label. An annual record contributes only its label month in `compare`. [NASA Black Marble](https://viirsland.gsfc.nasa.gov/Products/NASA/BlackMarble.html)
+* **SLSTR.** `uncovered` counts passes that missed the cell. A covered cell failing the producer's valid mask returns a null value. Inspect `synthetic`, `phase` and `uncertainty_k` before interpretation.
+* **ERA5.** Find the nearest global 0.25° node, then require that node in the archive. Ties favor the lowest global row then column. `missing_hours` counts absent UTC hours out of `expected_hours`. A stored nonfinite reading counts as rejected. Duplicate hours are an error. The client never fills missing observations.
+
+`--coverage` returns counts without the records. For the accepted UTC label months, `--compare` reports `shared` and `union`. A month can qualify with one accepted label per source even when observation dates differ or many hours are missing. A partial date interval may exclude a composite labeled on the first of the month. S3 surface temperature and ERA5 2 m air temperature represent distinct quantities.
+
 ## Native grids
 
 In a checkout, install optional readers in the client environment. The `native` extra provides the pinned S1/S2 reader and the raster stack for HLS. The `s5p` extra adds the S5P library. These readers are separate from provider command environments. Register the inputs you have, substituting their real paths.
@@ -76,7 +130,7 @@ grits --workspace cubes query --lon 113.971149 --lat 22.527422 --window-m 270 --
 | `hls.ndvi` | A 30 m monthly store with NDVI, valid_obs and data_source. Check observation threshold, source mask and NDVI range. | Existing monthly composite |
 | `s5p.no2` | OFFL tropospheric column at one 0.01° centre cell regardless of width. Register the catalog file under its data root or a folder containing catalog.parquet. Keep valid zero and negative readings. | Per pass in mol m⁻² |
 
-For projected rasters zero width means the containing cell. Other widths must span an odd number of cells up to 101 per side on each grid. The reader centres the square on the selected cell and refuses tile crossings. Check the reported bounds before comparing footprints. The median is reported when at least 80% of cells pass. Keep HLS monthly composites separate from the case's monthly summaries of individual scenes.
+For S1, S2, HLS and Landsat L2, zero width means the containing cell. Other widths must span an odd number of cells up to 101 per side on each grid. The reader centres the square on the selected cell and refuses tile crossings. Check the reported bounds before comparing footprints. The median is reported when at least 80% of cells pass. Keep HLS monthly composites separate from the case's monthly summaries of individual scenes.
 
 ```python
 from grits_agent import GRiTS

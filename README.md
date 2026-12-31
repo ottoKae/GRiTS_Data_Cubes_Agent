@@ -52,12 +52,13 @@ flowchart TD
     R -. "Build locally" .-> L[("Data cubes")]
     Q --> F["Grid and QC checks"]
     F --> V["Series by source"]
+    V --> M["Shared UTC months"]
     F ---|"Read"| L
     classDef hub fill:#ffede0,stroke:#d96916,color:#5b2d00,stroke-width:2px
     classDef read fill:#e6f5f4,stroke:#14857d,color:#114640
     classDef build fill:#eaf2fc,stroke:#426ba6,color:#172f56
     class G hub
-    class Q,F,V read
+    class Q,F,V,M read
     class P,R,L build
 ```
 
@@ -67,7 +68,7 @@ Solid arrows show queries and data flow. Dashed arrows require a separate action
 | --- | --- |
 | Choose and install tools | 12 product profiles, seven task profiles and an isolated environment per selected tool |
 | Check the published example | 108 monthly S2 and HLS flags per source. No account, imagery or AI model required |
-| Read native archives | S1 monthly VV/VH, S2 scene NDVI with matching SCL, HLS monthly NDVI and S5P OFFL tropospheric NO₂ |
+| Read eight native archives | S1 VV/VH, S2 NDVI with SCL, HLS NDVI, S5P OFFL NO₂, Landsat red and NDVI, Black Marble A1–A4 radiance, S3 land surface temperature and ERA5 hourly surface fields |
 | Bring other series | Register a [small table](docs/USAGE.md#bring-a-table) with explicit units, spatial support, validity counts and dates |
 
 [How to add a provider](docs/specification/README.md) · [Archive of the original S1/S2 reader](https://github.com/ottoKae/GRiTS-Resolver)
@@ -117,6 +118,10 @@ A raster observation has a time label, a row and a column on a declared grid. Se
 | S2 · same MGRS square | 27 × 27 cells at 10 m, SCL at 20 m | Scene in UTC |
 | HLS · same square | 9 × 9 cells at 30 m | Scene in the example, month for the native reader |
 | S5P · 0.01° L3 grid | One cell containing the centre | Pass in UTC |
+| Landsat · MGRS 49QHE | L2 at 30 m, MSS L1 at 60 m | Scene time. MSS returns red DN separately |
+| NTL · 15″ Black Marble grid | Tile h29v06, row 1793, column 953 | A1/A2 day, A3 month, A4 year |
+| S3 · 0.01° SLSTR target grid | 113.97–113.98° E, 22.52–22.53° N | Overpass start, with day or night phase when known |
+| ERA5 · 0.25° grid | Nearest node at 114° E, 22.5° N | UTC hour |
 
 ## Data quality and time series
 
@@ -157,11 +162,13 @@ print(counts["any_pass"], counts["expected"])
 # 89 108
 ```
 
-**Query a registered workspace** with the optional readers. [Set up the workspace](docs/USAGE.md) first. Dates include the start and exclude the end.
+**One point, four time series.** [Register your own local cubes](docs/USAGE.md#one-point-four-sources) to check Landsat vegetation, night lights, surface temperature and 2 m air temperature. These example coordinates use the Shenzhen Bay location. The installation includes only the two published monthly flag series for this site.
 
 ```sh
-grits --workspace study query --lon 113.971149 --lat 22.527422 --window-m 270 --start 2017-01-01 --end 2026-01-01 --tile 49QHE --variables s2.ndvi hls.ndvi --compare
+grits --workspace cubes query --lon 113.971149 --lat 22.527422 --start 2025-12-01 --end 2026-01-01 --variables landsat.ndvi ntl.a2 s3.lst era5.t2m --coverage
 ```
+
+The query includes 1 December and excludes 1 January. Drop `--coverage` for observations, or use `--compare` to find months with an accepted label in every requested series. Omit `--variables` to query all registered measurements. [Compare S2 and HLS](docs/USAGE.md#native-grids)
 
 ## AI Agent
 

@@ -52,12 +52,13 @@ flowchart TD
     R -. "本地建库" .-> L[("时序立方体")]
     Q --> F["格网与质量检查"]
     F --> V["按源返回时序"]
+    V --> M["比较共同合格的 UTC 月份"]
     F ---|"读取"| L
     classDef hub fill:#ffede0,stroke:#d96916,color:#5b2d00,stroke-width:2px
     classDef read fill:#e6f5f4,stroke:#14857d,color:#114640
     classDef build fill:#eaf2fc,stroke:#426ba6,color:#172f56
     class G hub
-    class Q,F,V read
+    class Q,F,V,M read
     class P,R,L build
 ```
 
@@ -67,7 +68,7 @@ flowchart TD
 | --- | --- |
 | 选工具、装软件 | 12 份产品说明、7 组任务组合，选中的工具各用一个隔离环境 |
 | 复算深圳湾案例 | S2 和 HLS 各 108 个月的合格标记，无需账户、影像和 AI 模型 |
-| 读取原生归档 | S1 月度 VV/VH、配对 SCL 后的 S2 逐景 NDVI、HLS 月度 NDVI 和 S5P OFFL 对流层 NO₂ 柱浓度 |
+| 直接读取 8 类归档 | S1 的 VV/VH、配对 SCL 的 S2 NDVI、HLS NDVI、S5P OFFL 对流层 NO₂、Landsat 红光与 NDVI、夜光 A1–A4 辐亮度、S3 地表温度、ERA5 逐小时近地面变量 |
 | 接入其他时序 | 登记一份[小型表格](docs/USAGE.zh-CN.md#接入表格)，声明单位、空间范围、有效数量和日期 |
 
 [如何新增工具](docs/specification/README.zh-CN.md) · [原 S1/S2 读取器存档](https://github.com/ottoKae/GRiTS-Resolver)
@@ -117,6 +118,10 @@ flowchart TD
 | S2 · 同一 MGRS 样区 | 10 米格网，27 × 27 像元，SCL 为 20 米 | UTC 逐景 |
 | HLS · 同一方形样区 | 30 米格网，9 × 9 像元 | 案例按景统计，原生读取器按月读取 |
 | S5P · 0.01° L3 格网 | 包含中心点的一个格元 | UTC 逐次过境 |
+| Landsat · MGRS 49QHE | L2 为 30 米，MSS L1 为 60 米 | 逐景，MSS 红光 DN 单列 |
+| 夜光 · Black Marble 15″ 原生格网 | h29v06，第 1793 行、第 953 列，从 0 编号 | A1/A2 按日、A3 按月、A4 按年 |
+| S3 · SLSTR 0.01° 目标格网 | 东经 113.97–113.98°，北纬 22.52–22.53° | 按过境开始时间，保留昼夜标记 |
+| ERA5 · 0.25° 格网 | 最近格点为东经 114°、北纬 22.5° | UTC 逐小时 |
 
 ## 数据质量与时间序列
 
@@ -157,11 +162,13 @@ print(counts["any_pass"], counts["expected"])
 # 89 108
 ```
 
-**在登记过的工作区内查询**。先按[本地使用指南](docs/USAGE.zh-CN.md)安装可选读取器并登记归档。时间范围包含开始日期，不含结束日期。
+**一个坐标查四条时序。** [登记自己的本地立方体](docs/USAGE.zh-CN.md#一个坐标查四个来源)后，可同时查看 Landsat 植被指数、夜光、地表温度和 2 米气温。命令沿用深圳湾的坐标，安装包中该地点的实测数据仅含上面的两组月度合格标记。
 
 ```sh
-grits --workspace study query --lon 113.971149 --lat 22.527422 --window-m 270 --start 2017-01-01 --end 2026-01-01 --tile 49QHE --variables s2.ndvi hls.ndvi --compare
+grits --workspace cubes query --lon 113.971149 --lat 22.527422 --start 2025-12-01 --end 2026-01-01 --variables landsat.ndvi ntl.a2 s3.lst era5.t2m --coverage
 ```
+
+查询包含 12 月 1 日，不含下一年 1 月 1 日。去掉 `--coverage` 可查看逐条记录，换成 `--compare` 可找出四条时序都有合格记录的月份。省略 `--variables` 及其变量列表可查询全部已登记变量。[对照 S2 和 HLS](docs/USAGE.zh-CN.md#原生格网)
 
 ## AI Agent
 

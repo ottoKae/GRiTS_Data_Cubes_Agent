@@ -61,6 +61,9 @@ def parser():
     add = operations.add_parser("add")
     add.add_argument("kind", choices=KINDS)
     add.add_argument("root", type=Path)
+    add.add_argument(
+        "--also", type=Path, action="append", help="Additional ntl or s3 batch. Repeat as needed."
+    )
     add.add_argument("--old-roots", nargs=2, metavar=("OLD_S2", "OLD_SCL"), help="Relocated scl only")
 
     query = sub.add_parser("query", help="Query registered series by a point and a UTC date range")
@@ -117,7 +120,7 @@ def dispatch(args):
         case "catalog":
             if args.operation == "list":
                 return {"inputs": client.catalog(), "variables": client.available_variables()}
-            return client.add(args.kind, args.root, old_roots=args.old_roots)
+            return client.add(args.kind, args.root, old_roots=args.old_roots, also=args.also)
         case "query":
             if client.workspace is None:
                 raise ValueError("Pass --workspace before query")
@@ -145,6 +148,6 @@ def main(argv=None):
         if result is not None:
             print(json.dumps(result, allow_nan=False, indent=2))
     except ImportError as exc:
-        sys.exit(f"Missing optional dependency {exc.name}. See the agent, native or s5p extras.")
+        sys.exit(f"Missing optional dependency {exc.name}. Check the reader extras in docs/USAGE.md.")
     except (OSError, KeyError, TypeError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:
         sys.exit(f"grits: {exc}")

@@ -42,6 +42,14 @@ codex mcp add grits-local -- /absolute/path/to/python -I -B -m grits_agent --wor
 
 这个服务另有 `local_catalog`、`query_series`、`local_case` 三个工具。先看覆盖和实际空间范围，获准后再看记录。工具省略源记录编号和原始路径，但坐标、变量名、单位、覆盖、日期和数值可能进入 AI 客户端。单变量的详细结果超过 250 条时需缩小时间范围。详细来源和报错请在本机命令行查看。元数据中不要填写凭据、个人信息或私有路径。
 
-`needs_selection` 表示需要从候选瓦片或轨道中选择，`outside_grid` 表示投影格网未覆盖整个窗口。`missing_input` 表示缺少登记或输入文件，`outside_sample` 表示超出案例时段，`no_record` 表示无记录，`rejected` 表示已有记录但全部未通过质控，`partial` 表示合格与不可用的记录或月份并存。`pass` 可以含有效零值。案例有预定日历，本地归档查询只统计实际返回的记录。
+`needs_selection` 表示需要从候选瓦片或轨道中选择，`outside_grid` 表示所选窗口、格元或最近气象节点超出归档范围。`missing_input` 表示缺少登记或输入文件，`outside_sample` 表示超出案例时段，`no_record` 表示无记录，`rejected` 表示已有记录但全部未通过质控，`partial` 表示合格与不可用的记录或月份并存。`pass` 可以含有效零值。ERA5 同时报告应有小时数和缺少的小时数。其他本地时序按返回记录计数，S3 另列未覆盖格元的过境次数。
+
+### 用同一个坐标提问
+
+*“请查东经 113.971149°、北纬 22.527422°，从 2025 年 12 月 1 日到 2026 年 1 月 1 日，不含结束日。哪些月份同时有合格的 Landsat 植被指数、校正夜光、地表温度和 2 米气温？请先报告质量统计。”*
+
+先从 `local_catalog` 核对 `landsat.ndvi`、`ntl.a2`、`s3.lst` 和 `era5.t2m`。调用 `query_series` 时设 `window_m=0`，先取 `view="coverage"`，再取 `view="compare"`。缺少归档时说明缺哪一类。地表温度区分昼夜，共同月份仅要求各来源在该月有一条合格记录。建议每次最多请求十天的逐小时明细。[登记方法与取样规则](USAGE.zh-CN.md#一个坐标查四个来源)
+
+## 断开服务
 
 移除服务时按名称执行 `codex mcp remove grits` 或 `codex mcp remove grits-local`。这一步不改变数据立方体和 Python 环境。
