@@ -29,9 +29,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install ".[dev,agent]"
+      - run: python -m pip install ".[dev,agent,regions]"
       - run: python -m ruff check src tests examples scripts
-      - run: python -m pytest -q -p no:cacheprovider tests/test_client.py tests/test_series_guide.py tests/test_mcp.py tests/test_planning.py tests/test_updates.py tests/test_online.py tests/test_point_cube.py
+      - run: python -m pytest -q -p no:cacheprovider tests/test_client.py tests/test_series_guide.py tests/test_mcp.py tests/test_planning.py tests/test_updates.py tests/test_online.py tests/test_point_cube.py tests/test_areas.py
       - run: grits shenzhen
         working-directory: ${{ runner.temp }}
 
@@ -46,7 +46,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install ".[dev,agent,native,s5p,landsat,ntl,s3,era5]"
+      - run: python -m pip install ".[dev,agent,native,s5p,landsat,ntl,s3,era5,regions]"
       - name: Install the tested producer revisions
         shell: python
         run: |

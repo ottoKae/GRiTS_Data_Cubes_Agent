@@ -1,6 +1,6 @@
 # Query a local data cube
 
-[Home](../README.md) · [简体中文](USAGE.zh-CN.md) · [AI clients](AGENT.md) · [Shenzhen Bay methods](SHENZHEN.md)
+[Home](../README.md) · [简体中文](USAGE.zh-CN.md) · [AI clients](AGENT.md) · [Shenzhen Bay methods](SHENZHEN.md) · [Regional cubes](REGIONS.md)
 
 ## Choose tools
 
@@ -80,7 +80,7 @@ grits --workspace study-plan catalog list
 
 ## Online
 
-**Start with a point, UTC dates and explicit variable keys.** `--plan` stays offline. `--online` checks the same registrations, then sends the requested product and missing intervals to public catalogues. Depending on the service, it also sends the point or the surrounding cell. Use a width of zero. For sensitive locations keep the query offline. No account is needed for this metadata check.
+**Start with a point, UTC dates and explicit variable keys.** `--plan` stays offline. `--online` checks the same registrations, then sends the requested product and missing intervals to public catalogues. Depending on the service, it also sends the point or the surrounding cell. Use zero width for a point. For a [regional request](REGIONS.md) a catalogue can receive the search bounds. For sensitive locations keep the query offline. No account is needed for this metadata check.
 
 ```sh
 grits init study
@@ -138,6 +138,8 @@ for job in plan["jobs"]:
 After human review, Python callers can repeat the arguments with `db.handoff(..., job_id=reviewed_id, max_mib=approved_limit)` for one bounded transfer. Keep confirmation out of unattended loops. The [optional MCP tool](AGENT.md#online) only returns plans.
 
 ## Build and register
+
+**Working with a region?** See [rectangles, administrative features and GeoJSON](REGIONS.md). A boundary replaces the coordinate arguments. Use `--build` alone to subset registered grids offline. The examples below select a point.
 
 Use `--online --build` to plan a point series or gridded archive. Set the width to zero. **A coordinate selects the grid.** A native batch can contain many more cells than the selected point. The Agent preserves the three producers’ own Zarr v3 stores, Parquet catalogues and provenance.
 

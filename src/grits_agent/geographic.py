@@ -107,6 +107,15 @@ def _night_mask(pixel, product, values):
     return clear & high_quality(values, pixel[QA].values) & (pixel["Snow_Flag"].values == 0)
 
 
+def _check_ntl(ds, product, name):
+    if (
+        ds.attrs["product"] != product
+        or ds.attrs["collection"] != "002"
+        or ds[name].attrs["units"] != RADIANCE
+    ):
+        raise ValueError("Unexpected Black Marble product or units")
+
+
 def read_ntl(root, aoi, start, end, key):
     import numpy as np
     from nltgrits.blackmarble import STEP, locate
@@ -121,12 +130,7 @@ def read_ntl(root, aoi, start, end, key):
     name, support = NIGHT[product]
     records = []
     with open_decoded_tile(root, tile) as ds:
-        if (
-            ds.attrs["product"] != product
-            or ds.attrs["collection"] != "002"
-            or ds[name].attrs["units"] != RADIANCE
-        ):
-            raise ValueError("Unexpected Black Marble product or units")
+        _check_ntl(ds, product, name)
         labels = ds.time.values.astype("datetime64[D]")
         selected = (labels >= np.datetime64(start)) & (labels < np.datetime64(end))
         grid = {
@@ -168,11 +172,10 @@ def read_ntl(root, aoi, start, end, key):
     }
 
 
-def read_s3(root, aoi, start, end):
+def _s3_grid(root):
     import numpy as np
     import zarr
     from s3_grits.grid import Grid
-    from s3_grits.query import _window, query
     from s3_grits.store import GRID_UNITS, SCHEMA, _coordinates
 
     z = zarr.open_group(root / "cube.zarr", mode="r")
@@ -187,11 +190,6 @@ def read_s3(root, aoi, start, end):
     grid = Grid(*z.attrs["bounds"][:2])
     if not np.array_equal(z["lon"][:], grid.lon) or not np.array_equal(z["lat"][:], grid.lat):
         raise ValueError("S3 spatial axes disagree with the target grid")
-    point = (aoi["lon"], aoi["lat"])
-    try:
-        ys, xs, bounds = _window(grid.lon, grid.lat, point, None)
-    except ValueError as exc:
-        raise OutsideGrid from exc
     catalog = _catalog(root, ["observation", "platform", "start", "end"])
     if [r["observation"] for r in catalog] != list(range(len(catalog))):
         raise ValueError("S3 observation order differs from catalog")
@@ -202,6 +200,18 @@ def read_s3(root, aoi, start, end):
         layer = z[name]
         if layer.shape != (len(catalog), 100, 100) or layer.attrs["units"] != GRID_UNITS[name]:
             raise ValueError(f"Unexpected S3 dimensions or units for {name}")
+    return z, grid, catalog
+
+
+def read_s3(root, aoi, start, end):
+    from s3_grits.query import _window, query
+
+    z, grid, _ = _s3_grid(root)
+    point = (aoi["lon"], aoi["lat"])
+    try:
+        ys, xs, bounds = _window(grid.lon, grid.lat, point, None)
+    except ValueError as exc:
+        raise OutsideGrid from exc
     records = []
     uncovered = 0
     passes = []
@@ -295,10 +305,39 @@ def _node_in_store(ds, grid):
             or not np.isfinite(values).all()
         ):
             raise ValueError("ERA5 node indices disagree with the 0.25 degree grid")
+        if grid is None:
+            continue
         hits = np.flatnonzero(ids == grid[coord])
         if hits.size:
             indices[axis] = int(hits[0])
     return indices if len(indices) == 2 else None
+
+
+def _analysis_field(ds, variable, interval):
+    import numpy as np
+
+    field = ds[variable]
+    if (
+        field.dims != ("time", "latitude", "longitude")
+        or field.attrs.get("units") != SURFACE[variable][1]
+        or ds.attrs.get("source_variable") != SURFACE[variable][0]
+        or ds.attrs.get("spatial_alignment_mode") != "native_grid_subset"
+        or ds.attrs.get("temporal_semantics") != "instantaneous_analysis"
+        or ds.attrs.get("resampling") != "none"
+        or ds.attrs.get("resolution_degrees") != 0.25
+    ):
+        raise ValueError(f"Unexpected ERA5 grid, units or time support for {variable}")
+    t = field.time.values
+    if (
+        t.dtype.kind != "M"
+        or np.isnat(t).any()
+        or not np.array_equal(t, t.astype("datetime64[h]"))
+        or not (t[1:] > t[:-1]).all()
+        or (t < np.datetime64(interval[0])).any()
+        or (t >= np.datetime64(interval[1])).any()
+    ):
+        raise ValueError("Invalid ERA5 hourly axis or catalog interval")
+    return field, t
 
 
 def _analysis_records(path, variable, grid, interval, start, end):
@@ -306,30 +345,10 @@ def _analysis_records(path, variable, grid, interval, start, end):
     import xarray as xr
 
     with xr.open_zarr(path, consolidated=False, chunks=None) as ds:
-        field = ds[variable]
-        if (
-            field.dims != ("time", "latitude", "longitude")
-            or field.attrs.get("units") != SURFACE[variable][1]
-            or ds.attrs.get("source_variable") != SURFACE[variable][0]
-            or ds.attrs.get("spatial_alignment_mode") != "native_grid_subset"
-            or ds.attrs.get("temporal_semantics") != "instantaneous_analysis"
-            or ds.attrs.get("resampling") != "none"
-            or ds.attrs.get("resolution_degrees") != 0.25
-        ):
-            raise ValueError(f"Unexpected ERA5 grid, units or time support for {variable}")
+        field, t = _analysis_field(ds, variable, interval)
         indices = _node_in_store(ds, grid)
         if indices is None:
             return None
-        t = field.time.values
-        if (
-            t.dtype.kind != "M"
-            or np.isnat(t).any()
-            or not np.array_equal(t, t.astype("datetime64[h]"))
-            or not (t[1:] > t[:-1]).all()
-            or (t < np.datetime64(interval[0])).any()
-            or (t >= np.datetime64(interval[1])).any()
-        ):
-            raise ValueError("Invalid ERA5 hourly axis or catalog interval")
         first, last = t.searchsorted([np.datetime64(start), np.datetime64(end)])
         values = field.isel(**indices, time=slice(first, last)).values
         rows = []

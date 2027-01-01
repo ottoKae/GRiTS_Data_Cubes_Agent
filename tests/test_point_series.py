@@ -527,3 +527,77 @@ def test_native_mcp_session_uses_only_synthetic_workspace(cubes):
                     assert "records" not in result["series"]["era5.t2m"]
 
     asyncio.run(asyncio.wait_for(exercise(), timeout=120))
+
+
+def test_regional_native_products_keep_each_grid_and_utc_support(tmp_path, cubes):
+    db = GRiTS(tmp_path)
+    db.init()
+    for kind in ("landsat", "ntl", "s3", "era5"):
+        db.add(kind, cubes.workspace / kind)
+    aoi = GRiTS.bbox(113.96, 22.49, 114.01, 22.54)
+    keys = KEYS + ["landsat.red"]
+    request = (aoi, START, STOP, keys)
+    direct = db.timeseries(*request)
+    result = db.build_region(*request)
+    assert result["status"] == "registered" and result["variables"] == sorted(keys)
+    assert db.build_region(*request) == result
+    stored = db.timeseries(*request)
+    for key in keys:
+        assert stored["series"][key] == dict(direct["series"][key], origin="regional_cube")
+    (landsat_row,) = stored["series"]["landsat.ndvi"]["records"]
+    assert (landsat_row["valid"], landsat_row["total"], landsat_row["value"]) == (33, 35, 0)
+    assert stored["series"]["landsat.ndvi"]["status"] == "partial"
+    temp = stored["series"]["era5.t2m"]
+    assert temp["missing_hours"] == 22 and [r["value"] for r in temp["records"]] == [289, 290]
+    (ntl,) = stored["series"]["ntl.a2"]["records"]
+    assert ntl["total"] == 144 and ntl["valid"] == 1 and ntl["value"] is None
+    thermal = stored["series"]["s3.lst"]
+    assert thermal["synthetic"] and thermal["unit"] == "K"
+    assert {r["phase"] for r in thermal["records"]} == {"day", "night"}
+    assert all(r["covered"] <= r["total"] for r in thermal["records"])
+    assert db.compare(*request)["shared"] == []
+    assert db.timeseries(POINT, START, STOP, KEYS) == cubes.timeseries(POINT, START, STOP, KEYS)
+    batch = tmp_path / result["batch"]
+    z = zarr.open_group(str(batch / "cube.zarr"), mode="r")
+    (row,) = [
+        r for r in pq.read_table(batch / "catalog.parquet").to_pylist() if r["variable"] == "landsat.ndvi"
+    ]
+    grid = z[row["group"]]
+    assert grid["value"].shape == (1, 5, 7)
+    assert grid["value"][0, 1, 4] == pytest.approx(0.275 / 0.425)
+    assert not grid["valid"][0, 1, 3] and not grid["valid"][0, 1, 5]
+    assert (
+        db.timeseries(aoi, START, "2025-12-03", ["ntl.a2"])["series"]["ntl.a2"]["origin"]
+        == "regional_and_native"
+    )
+    with pytest.raises(ValueError, match="Overlapping"):
+        db.build_region(aoi, START, "2025-12-03", ["ntl.a2"])
+    assert len(db.inventory()["regional_batches"]) == 1
+
+
+def test_region_does_not_promote_nearest_neighbour_or_invalid_zero(cubes):
+    small = GRiTS.bbox(113.971, 22.526, 113.974, 22.528)
+    groups = cubes.timeseries(small, START, "2025-12-03", ["era5.t2m", "ntl.a2"])["series"]
+    assert groups["era5.t2m"]["status"] == "no_centres"
+    a, b = groups["ntl.a2"]["records"]
+    assert a["total"] == 1 and a["value"] == 0 and b["value"] is None
+    assert cubes.compare(small, START, STOP, ["era5.t2m", "ntl.a2"])["status"] == "incomplete"
+
+
+def test_planning_rechecks_new_native_hours_in_an_existing_day(tmp_path):
+    from grits_agent.regional import query
+
+    first, second = tmp_path / "first", tmp_path / "second"
+    weather(first, offset=0)
+    weather(second, offset=2)
+    client = GRiTS(tmp_path)
+    client.init()
+    area = client.bbox(113.99, 22.49, 114.01, 22.51)
+    keys = ["era5.t2m"]
+    query(client, area, START, STOP, keys, None, None, build=True, inputs={"era5": (first,)})
+    assert client.coverage(area, START, STOP, keys)["series"]["era5.t2m"]["returned"] == 2
+    client.add("era5", first, also=[second])
+    assert client.coverage(area, START, STOP, keys)["series"]["era5.t2m"]["returned"] == 4
+    plan = client.acquisition_plan(area, START, STOP, keys)
+    assert plan["series"]["era5.t2m"]["accepted_bins"] == 4
+    assert plan["searches"][0]["windows"][0]["start"] == START + "T04:00:00Z"

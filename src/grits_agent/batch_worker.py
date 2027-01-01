@@ -50,7 +50,8 @@ def _thermal(job, raw, root):
     if plan["provider"] != "pc" or (plan["start"], plan["end"]) != (job["start"], job["end_exclusive"]):
         raise ValueError("Inconsistent SLSTR inventory")
     w, s = plan["grid"]
-    if "point" in job and [math.floor(job["point"][key]) for key in ("lon", "lat")] != [w, s]:
+    check = job.get("verification_point", job.get("point"))
+    if check and [math.floor(check[key]) for key in ("lon", "lat")] != [w, s]:
         raise ValueError("Unexpected SLSTR grid")
     _sizes(job, [item["size"] for item in products])
     build(_inputs(plan, raw), root, Grid(w, s), inventory=products)
@@ -199,7 +200,9 @@ def _build(kind, job, previous):
     else:
         raw, root = _local(target / "raw"), _local(target / "cube")
         center, proof = (_night if kind == "ntl" else _thermal)(job, raw, root)
-    aoi = job.get("point", {"lon": center[0], "lat": center[1], "window_m": 0})
+    aoi = job.get("verification_point") or job.get(
+        "point", {"lon": center[0], "lat": center[1], "window_m": 0}
+    )
     keys = set(job["variables"])
     if kind != "s3" and catalog_keys(kind, root) != keys:
         raise ValueError("Unexpected native variables")

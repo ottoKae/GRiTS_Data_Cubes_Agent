@@ -1,6 +1,6 @@
 # 查询本地数据立方体
 
-[首页](../README.zh-CN.md) · [English](USAGE.md) · [AI 接入](AGENT.zh-CN.md) · [深圳湾方法](SHENZHEN.zh-CN.md)
+[首页](../README.zh-CN.md) · [English](USAGE.md) · [AI 接入](AGENT.zh-CN.md) · [深圳湾方法](SHENZHEN.zh-CN.md) · [区域建库](REGIONS.zh-CN.md)
 
 ## 选择工具
 
@@ -80,7 +80,7 @@ grits --workspace study-plan catalog list
 
 ## 在线检索
 
-**给出坐标、UTC 日期和变量名。** `--plan` 保持离线。`--online` 先核对同一工作区登记的本地数据，再向公开目录发送产品和缺少的时段。部分服务还会收到坐标或所在格网。请使用点位查询，窗口宽度为零。敏感地点可只做离线检查。查询公开元数据无需账户。
+**给出坐标、UTC 日期和变量名。** `--plan` 保持离线。`--online` 先核对同一工作区登记的本地数据，再向公开目录发送产品和缺少的时段。部分服务还会收到坐标或所在格网。点位查询时使用零宽度窗口。[区域检索](REGIONS.zh-CN.md)可传矩形或已保存边界，外部目录可能收到检索范围。敏感地点可只做离线检查。查询公开元数据无需账户。
 
 ```sh
 grits init study
@@ -138,6 +138,8 @@ for job in plan["jobs"]:
 人工核对后，Python 调用方可在同一组参数上用 `db.handoff(..., job_id=reviewed_id, max_mib=approved_limit)` 确认一次限量下载。请勿将确认写入无人值守循环。[可选的 MCP 工具](AGENT.zh-CN.md#在线检索)仅返回计划。
 
 ## 自动建库与登记
+
+**按区域建库**　见[矩形、行政区和 GeoJSON 操作指南](REGIONS.zh-CN.md)。区域选项替代经纬度参数。单独使用 `--build` 可从已登记的原生格网离线建库。以下示例按点选择。
 
 用 `--online --build` 预览点位时序或格网归档，窗口宽度保持为 0。**坐标用于选择格网。** 格网批次可以覆盖选点以外的区域。Agent 保留各工具写出的 Zarr v3、Parquet 目录和来源记录。
 

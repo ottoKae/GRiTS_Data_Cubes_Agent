@@ -14,10 +14,10 @@
 
 <p align="center"><strong>简体中文</strong> · <a href="README.md">English</a></p>
 
-<p align="center"><a href="#深圳湾多源时间序列">深圳湾</a> · <a href="#选择数据工具">12 个工具</a> · <a href="#快速开始">快速开始</a> · <a href="#ai-agent">AI Agent</a> · <a href="docs/specification/README.zh-CN.md">规范</a> · <a href="docs/LICENSING.zh-CN.md">非商业许可</a></p>
+<p align="center"><a href="#深圳湾多源时间序列">深圳湾</a> · <a href="#选择数据工具">12 个工具</a> · <a href="#快速开始">快速开始</a> · <a href="docs/REGIONS.zh-CN.md">区域建库</a><br><a href="#ai-agent">AI Agent</a> · <a href="docs/specification/README.zh-CN.md">规范</a> · <a href="docs/LICENSING.zh-CN.md">非商业许可</a></p>
 
 🛰️ **找工具**　从 12 个独立维护的项目中选择产品，在同一条命令行里按需安装。<br>
-📦 **查时序**　先用随包附带的深圳湾月历验证覆盖，再按坐标和日期读取自己的本地数据立方体。<br>
+📦 **查时序**　按坐标、矩形、行政区或多边形查询本地立方体。<br>
 🔎 **七源建库**　先核对本地缺口和线上数据，再逐项确认传输上限。Agent 在本地建库，核验通过后自动登记。
 
 ## 深圳湾多源时间序列
@@ -48,9 +48,9 @@ flowchart TD
     A["AI 助手"] -->|"只读 MCP"| G["GRiTS Agent"]
     B["Python 或命令行"] --> G
     G --> P["已验证的版本清单"]
-    G --> Q["坐标、日期和观测变量"]
+    G --> Q["点或区域 · 日期 · 变量"]
     P -. "按需安装或更新" .-> R["各数据源工具"]
-    R --> C["4 类点位 · 3 类格网"]
+    R --> C["点位、原生格网与区域子集"]
     Q --> F["格网与质量检查"]
     F --> D["本地空时段"]
     D -. "按需联网" .-> O["目录查询与数据量估算"]
@@ -73,6 +73,7 @@ flowchart TD
 | --- | --- |
 | 管理工具 | 12 个工具、7 组任务组合，各用独立环境。运行 `grits update` [预览更新](docs/USAGE.zh-CN.md#更新已安装的工具) |
 | 检查缺口 | 对 19 个变量[核对本地库存](docs/USAGE.zh-CN.md#规划待检索时段)，按需[在线检索空时段](docs/USAGE.zh-CN.md#在线检索) |
+| [建立区域时序](docs/REGIONS.zh-CN.md) | 7 类来源共用一条边界，分别保留各自格网。按时间和格网读取有效像元数、中位数和质量掩膜 |
 | 建立点位时序 | [S1、S2、HLS、Landsat](docs/USAGE.zh-CN.md#point-cube) 按原生像元建库，科学波段与质量层共用单项上限。按原坐标读取 Zarr v3 时序 |
 | 建立格网归档 | [NTL、S3、ERA5](docs/USAGE.zh-CN.md#自动建库与登记) 调用各自工具写入 Zarr v3 和 Parquet，核验后自动登记。可继续查询覆盖范围内的其他格点 |
 | 复算深圳湾案例 | S2 和 HLS 各 108 个月的合格标记，无需账户、影像和 AI 模型 |
@@ -131,6 +132,8 @@ flowchart TD
 | S3 · SLSTR 0.01° 目标格网 | 东经 113.97–113.98°，北纬 22.52–22.53° | 按过境开始时间，保留昼夜标记 |
 | ERA5 · 0.25° 格网 | 最近格点为东经 114°、北纬 22.5° | UTC 逐小时 |
 
+**区域的目标格网沿用各来源的参考格网。** 同一边界会选出不同数量的像元中心或气象节点。每个格网分别存储 `time × y × x` 数据和掩膜，Parquet 索引指向对应的 Zarr v3 分组和时间位置。
+
 ## 数据质量与时间序列
 
 深圳湾光学样区每景至少有 80% 的像元通过相应的质量筛选才计入。S2 需要 729 个像元中的至少 584 个，HLS 需要 81 个中的至少 65 个。公开月历统计每月至少有一景合格的月份。HLS 月度立方体另有合成规则，结果可能不同。
@@ -178,6 +181,16 @@ grits --workspace cubes query --lon 113.971149 --lat 22.527422 --start 2025-12-0
 
 查询包含 12 月 1 日，不含下一年 1 月 1 日。把 `--coverage` 换成 `--plan` 检查缺口，换成 `--compare` 对比共同合格的月份，去掉它则查看逐条记录。省略 `--variables` 及其变量列表可查询全部已登记变量。[对照 S2 和 HLS](docs/USAGE.zh-CN.md#原生格网)
 
+**一个区域查三类来源。** 安装 [`regions` 扩展](docs/REGIONS.zh-CN.md) 后，在新工作区试运行下面的离线计划。边界按西、南、东、北输入。
+
+```sh
+grits init districts
+grits --workspace districts region add bay --bbox 113.96 22.49 114.01 22.54
+grits --workspace districts query --region bay --start 2025-11-14 --end 2025-11-15 --variables ntl.a2 s3.lst era5.t2m --plan
+```
+
+此范围内有 144 个夜光像元中心、25 个 S3 格元中心和 1 个 ERA5 节点。这些是格网计数，观测是否存在、是否合格需另查。[选行政区、用 GeoJSON 建库并打开结果](docs/REGIONS.zh-CN.md)
+
 **先预览一天的数据。** 可以新建空工作区，也可以沿用已有登记的工作区。下面的查询会向公开目录发送坐标或所在格网、产品和待查时段，只读取元数据。
 
 ```sh
@@ -204,7 +217,7 @@ python -m pip install "grits-data-cubes-agent[agent] @ https://github.com/ottoKa
 codex mcp add grits -- grits mcp
 ```
 
-AI 客户端负责理解问题，GRiTS 提供只读工具和查询提示词。[联网规划](docs/AGENT.zh-CN.md#在线检索)需单独开启。默认只开放随包附带的产品信息、公开合格标记和模拟案例。请让客户端能在 PATH 中找到该环境，或[配置解释器绝对路径](docs/AGENT.zh-CN.md)。[Codex 技能](.agents/skills/grits-agent/SKILL.md)
+AI 客户端负责理解问题，GRiTS 提供只读工具和查询提示词。[联网规划](docs/AGENT.zh-CN.md#在线检索)需单独开启。默认只开放随包附带的产品信息、公开合格标记和模拟案例。请让客户端能在 PATH 中找到该环境，或[配置解释器绝对路径](docs/AGENT.zh-CN.md)。[Codex 技能](.agents/skills/grits-agent/SKILL.md) 若显式连接了工作区，还可问“按已保存的 bay 边界，先列出各来源的有效像元和覆盖情况”。
 
 ## 文档与引用
 

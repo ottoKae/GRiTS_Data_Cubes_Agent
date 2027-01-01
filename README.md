@@ -14,11 +14,11 @@
 
 <p align="center"><a href="README.zh-CN.md">简体中文</a> · <strong>English</strong></p>
 
-<p align="center"><a href="#shenzhen-bay-time-series">Shenzhen Bay</a> · <a href="#choose-a-data-tool">12 tools</a> · <a href="#quick-start">Quick start</a> · <a href="#ai-agent">AI Agent</a> · <a href="docs/specification/README.md">Specification</a> · <a href="docs/LICENSING.md">Noncommercial use</a></p>
+<p align="center"><a href="#shenzhen-bay-time-series">Shenzhen Bay</a> · <a href="#choose-a-data-tool">12 tools</a> · <a href="#quick-start">Start</a> · <a href="docs/REGIONS.md">Regions</a><br><a href="#ai-agent">AI Agent</a> · <a href="docs/specification/README.md">Specification</a> · <a href="docs/LICENSING.md">License</a></p>
 
 🛰️ **Find a product.** Search 12 independently maintained tools. Install just the ones you need from one command line.<br>
-📦 **Read a time series.** Start with the published Shenzhen Bay calendar or point GRiTS at your own local cubes.<br>
-🔎 **Build from seven sources.** Review missing dates and set a limit per job. The Agent verifies each local cube before adding it to your workspace.
+📦 **Read a time series.** Query a point, a rectangle, a district or a polygon across local cubes.<br>
+🔎 **Build from seven sources.** Review gaps, cap each transfer and check the verified local results.
 
 ## Shenzhen Bay time series
 
@@ -48,9 +48,9 @@ flowchart TD
     A["AI assistant"] -->|"Read-only MCP"| G["GRiTS Agent"]
     B["Python or CLI"] --> G
     G --> P["Reviewed versions"]
-    G --> Q["Point · dates · variables"]
+    G --> Q["Point or region · dates · variables"]
     P -. "Install or update" .-> R["Independent tools"]
-    R --> C["4 point · 3 grid builds"]
+    R --> C["Points · grids · regional subsets"]
     Q --> F["Grid and QC checks"]
     F --> D["Empty time bins"]
     D -. "Opt in" .-> O["Catalogues and sizes"]
@@ -73,6 +73,7 @@ flowchart TD
 | --- | --- |
 | Manage tools | 12 tools, seven task profiles and separate environments. [Preview updates](docs/USAGE.md#update-installed-tools) with `grits update` |
 | Find gaps | [Check local coverage](docs/USAGE.md#plan-a-search) for 19 variables, then [search public catalogues](docs/USAGE.md#online) for empty bins |
+| [Build regional cubes](docs/REGIONS.md) | Use one boundary across seven sources. Keep each grid and inspect counts, medians and masks by time and grid |
 | Build point series | [S1, S2, HLS and Landsat](docs/USAGE.md#point-cube) share a per-job limit across science and quality bands. Read each Zarr v3 series at the requested coordinate |
 | Build gridded archives | [NTL, S3 and ERA5](docs/USAGE.md#build-and-register) create Zarr v3 and Parquet with their own tools. Verify the output, register it automatically and query other cells inside its footprint |
 | Check the published example | 108 monthly S2 and HLS flags per source. No account, imagery or AI model required |
@@ -131,6 +132,8 @@ A raster observation has a time label, a row and a column on a declared grid. Se
 | S3 · 0.01° SLSTR target grid | 113.97–113.98° E, 22.52–22.53° N | Overpass start, with day or night phase when known |
 | ERA5 · 0.25° grid | Nearest node at 114° E, 22.5° N | UTC hour |
 
+**Regional cubes retain each source grid.** The same boundary selects different numbers of pixel centres or weather nodes. Each grid stores values and masks as `time × y × x`. The Parquet index points to a Zarr v3 group and time position.
+
 ## Data quality and time series
 
 The example accepts a patch when at least 80% of its cells pass the source checks. For S2 this means at least 584 of 729 cells. For HLS it means 65 of 81. The published comparison counts months with at least one accepted scene. The HLS monthly cube applies its own compositing rules and can give a different answer.
@@ -178,6 +181,16 @@ grits --workspace cubes query --lon 113.971149 --lat 22.527422 --start 2025-12-0
 
 The query includes 1 December and excludes 1 January. Replace `--coverage` with `--plan` to review gaps or `--compare` for shared months. Remove it for observations. Omit `--variables` to query all registered measurements. [Compare S2 and HLS](docs/USAGE.md#native-grids)
 
+**One region, three sources.** Install the [`regions` extra](docs/REGIONS.md) and try this offline plan in a new workspace. Bounds are west, south, east, north.
+
+```sh
+grits init districts
+grits --workspace districts region add bay --bbox 113.96 22.49 114.01 22.54
+grits --workspace districts query --region bay --start 2025-11-14 --end 2025-11-15 --variables ntl.a2 s3.lst era5.t2m --plan
+```
+
+This box contains 144 night-light cell centres, 25 S3 cell centres and one ERA5 node. Those counts describe the grids. Availability and quality are separate checks. [Select a district, use GeoJSON and open a cube](docs/REGIONS.md)
+
 **Preview a single day.** Start with an empty workspace or reuse an existing one. These commands send the point or grid, products and gaps to public catalogues. They only retrieve metadata.
 
 ```sh
@@ -204,7 +217,7 @@ python -m pip install "grits-data-cubes-agent[agent] @ https://github.com/ottoKa
 codex mcp add grits -- grits mcp
 ```
 
-The assistant supplies language understanding. The server exposes read-only tools and an investigation prompt. [Online planning](docs/AGENT.md#online) requires explicit opt-in. By default it can see only bundled metadata, the released flags and synthetic examples. Keep the environment on the host’s PATH or [configure an absolute interpreter](docs/AGENT.md). [Codex skill](.agents/skills/grits-agent/SKILL.md)
+The assistant supplies language understanding. The server exposes read-only tools and an investigation prompt. [Online planning](docs/AGENT.md#online) requires explicit opt-in. By default it can see only bundled metadata, the released flags and synthetic examples. Keep the environment on the host’s PATH or [configure an absolute interpreter](docs/AGENT.md). [Codex skill](.agents/skills/grits-agent/SKILL.md) With a workspace connected, try *“For the saved bay boundary, show coverage and valid cell counts by source.”*
 
 ## Documentation and citation
 

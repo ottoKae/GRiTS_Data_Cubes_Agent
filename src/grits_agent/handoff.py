@@ -45,9 +45,8 @@ def prepare(job, point):
     source, tile = job["source"], job.get("tile")
     start, end = job["start"], job["end_exclusive"]
     first, last = date.fromisoformat(start[:10]), date.fromisoformat(end[:10]) - timedelta(days=1)
-    lon, lat = point["lon"], point["lat"]
-    w, s = math.floor(lon), math.floor(lat)
-    if job.get("point_cube") and source == "landsat":
+    subset = job.get("point_cube") or job.get("area_cube")
+    if subset and source == "landsat":
         job.pop("tile", None)
     elif source in ("s1", "s2", "landsat", "hls") and not tile:
         job["next"] = "select_tile"
@@ -58,6 +57,18 @@ def prepare(job, point):
     if source in ("s1", "hls") and not end.endswith("-01"):
         job["next"] = "review_partial_month"
         return None
+    if job.get("area_cube"):
+        job.update(
+            action="build_region_cube",
+            register=True,
+            format="Zarr v3 + Parquet",
+            support="Native COG centres in the reviewed boundary",
+            max_mib_required=True,
+            runner="pinned provider Python",
+        )
+        return {}
+    lon, lat = point["lon"], point["lat"]
+    w, s = math.floor(lon), math.floor(lat)
     if job.get("point_cube"):
         support = {
             "s1": "RTC point, monthly median linear power converted to dB",
@@ -158,13 +169,13 @@ def prepare(job, point):
             job["next"] = "review_source_coverage"
             return None
         files["config.yaml"] = {
-            "region": "point",
+            "region": "area" if "region_id" in job else "point",
             "output_root": "./data",
             "product": "surface",
             "variables": [v.split(".")[1] for v in job["variables"]],
             "start": start,
             "end": end,
-            "bbox": [a, b, a + 0.25, b + 0.25],
+            "bbox": job.get("subset_bounds", [a, b, a + 0.25, b + 0.25]),
             "segment_hours": min(requested_hours, 744) if job.get("build") else 6,
             "workers": 1,
         }
@@ -259,6 +270,9 @@ def prepare(job, point):
                 "era5": "Hourly surface analyses on a native 0.25 degree subset",
             }[source],
         )
+        if "region_id" in job:
+            del job["point"]
+            job["regional_subset"] = True
     job["provider_args"] = commands
     return files
 

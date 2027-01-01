@@ -22,6 +22,12 @@ A local read can start a fixed reader in the matching installed environment if t
 
 Keep `.grits/requests/`, `.grits/batches/` and `.grits/points/` private. The Zarr store includes exact coordinates, native cell bounds, observation identifiers, raw pixel values and QA. Its digest detects changes relative to the local receipt. Protect the whole workspace and trust only inputs you control. Review files, manifests and provider logs may contain identifiers, paths and sensitive information. Failed steps leave their working directory for inspection. Do not publish it, follow suggested commands from logs blindly or retry a transfer without checking any partial files.
 
+## Regional boundaries
+
+Use trusted local WGS84 files. [Regional builds](docs/REGIONS.md) save normalized geometry without feature attributes. Keep the original file, `.grits/boundaries/`, `.grits/areas/` and job receipts private. They can identify a study site, acquisition times and source scenes. A workspace-enabled host may see saved names, bounds, variables and summaries. Only connect a workspace appropriate for that host. The MCP server accepts names and rectangles, never arbitrary file paths.
+
+Online discovery can disclose bounding boxes or source tiles even for a polygon with holes. A confirmation includes the normalized boundary identity and a refreshed catalogue selection. A different polygon requires a fresh review. The same COG range controls and native transfer limits apply. The limit excludes catalogue requests and local storage. A native batch may remain available after a regional crop fails. Check the local registrations before retrying.
+
 ## MCP access
 
 The default server has no workspace. It provides five read-only tools using bundled files and synthetic examples. It offers no shell, arbitrary file reader, installer, remote search, data download or order tool. Use an absolute interpreter path from a trusted environment and keep the working directory separate from untrusted code.

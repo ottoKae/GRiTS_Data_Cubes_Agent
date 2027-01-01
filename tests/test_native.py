@@ -41,6 +41,11 @@ def test_hls_monthly_uses_grid_and_observation_counts(tmp_path):
     assert outside["series"]["hls.ndvi"]["status"] == "outside_grid"
     with pytest.raises(ValueError, match="tile"):
         client.timeseries(*call, tile="49QHE")
+    polygon = client.bbox(2.9996, -0.0004, 3.0004, 0.0004)
+    region = client.build_region(polygon, *call[1:])
+    assert region["status"] == "registered"
+    subset = client.timeseries(polygon, *call[1:])["series"]["hls.ndvi"]
+    assert [(r["total"], r["valid"], r["value"]) for r in subset["records"]] == [(9, 8, 0.0), (9, 7, None)]
     store["time"][1] = store["time"][0]
     with pytest.raises(ValueError, match="time"):
         client.timeseries(*call)

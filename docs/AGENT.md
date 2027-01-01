@@ -56,7 +56,17 @@ Check `local_catalog` for `landsat.ndvi`, `ntl.a2`, `s3.lst` and `era5.t2m`. Cal
 
 Check `local_catalog.reader_issues` for S2/SCL version mismatches. Describe them separately from data gaps and leave environment changes to the user. Use `local_catalog.plannable` to select explicit keys even for absent inputs. Set `query_series(view="plan")` with UTC dates `2017-01-01` to `2026-01-01` exclusive. Report local registrations, selection issues, QC-only bins and proposed windows separately. For scenes, an empty month warrants a catalogue check. Never infer archive completeness, remote availability, file counts, prices or download approval. Split requests with over 250 windows. The host cannot discover paths, change registrations or run the suggested provider help commands through MCP. [Planning rules](USAGE.md#plan-a-search)
 
+### Ask about a region
+
+Install the [`regions` extra](REGIONS.md) for the server. The workspace owner can save a district locally. Inspect `regions`, `regional_batches` and native sources through `local_catalog`.
+
+*“For the saved bay boundary on 14 November 2025, check night lights and air temperature. Show coverage first, then valid counts per grid. Stay offline.”*
+
+Call `query_series` with `region="bay"`, `variables=["ntl.a2","era5.t2m"]`, `start="2025-11-14"` and `end="2025-11-15"`. Use `view="coverage"` first, then `view="records"` if needed. Alternatively give `bbox=[113.96,22.49,114.01,22.54]` in place of the name. Omit point arguments. Report `total`, `covered`, `valid` and the median separately by grid, identifying partial intersections and missing nodes. The tool accepts no file path and cannot write to the workspace.
+
 ## Online
+
+With consent to disclose the search extent, pass `region` or `bbox` and `build=true` to `online_plan` for a regional preview. Keep boundary edits, confirmation and writes in the CLI or Python.
 
 *“For the public Shenzhen Bay point at 113.971149° E, 22.527422° N, check registered A2 night lights and S3 surface temperature for December 2025. You may query public metadata for the gaps. Show the catalogue, scope and MiB per job. Stop before downloading.”*
 

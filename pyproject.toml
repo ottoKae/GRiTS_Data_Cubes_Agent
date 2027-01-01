@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "grits-data-cubes-agent"
-version = "0.1.0rc7"
+version = "0.1.0rc8"
 description = "One local client for GRiTS Data Cubes, with read-only tools for AI hosts"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -33,6 +33,10 @@ s3 = [
     "s3-grits @ https://github.com/ottoKae/S3-GRiTS/archive/a4e1d9ec00b914dc731be70ab30c75645d45dfdb.zip",
 ]
 era5 = ["numpy>=2", "pyarrow>=18", "xarray>=2025.3", "zarr>=3.1,<4"]
+regions = [
+    "shapely>=2.0,<3", "pyproj>=3.6,<4", "affine>=2.4", "numpy>=2",
+    "pyarrow>=18", "xarray>=2025.3", "zarr>=3.1,<4",
+]
 dev = ["pytest>=8", "jsonschema>=4.18", "ruff>=0.11"]
 
 [project.scripts]

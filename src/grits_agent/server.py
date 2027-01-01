@@ -21,7 +21,18 @@ def _local_result(action, *args, **kwargs):
         data = action(*args, **kwargs)
         for group in data.get("series", {}).values():
             for row in group.get("records", []):
-                for key in ("id", "item", "scene", "track", "collection", "utc", "start_utc", "end_utc"):
+                for key in (
+                    "id",
+                    "item",
+                    "scene",
+                    "track",
+                    "source_track",
+                    "processing",
+                    "collection",
+                    "utc",
+                    "start_utc",
+                    "end_utc",
+                ):
                     row.pop(key, None)
             if len(group.get("records", [])) > 250:
                 raise ValueError("Shorten the range")
@@ -83,7 +94,7 @@ def build_server(client: GRiTS, *, online=False):
             f"Research question: {question}\nInspect product profiles first. Use shenzhen_coverage only for "
             "S2/HLS availability in the published window. Label every demo result as synthetic. "
             "For other measurements inspect local_catalog if available, then select a supported variable, "
-            "point, width, UTC dates and any required tile or track. Report coverage before values. "
+            "point or region, UTC dates and any required tile or track. Report coverage before values. "
             "Use view=plan for local gaps. Only call online_plan when available and explicitly requested. "
             "Explain coordinate disclosure first. Catalogue candidates do not guarantee quality or cost. "
             "When inputs are unavailable, state what is missing. Never guess or fill a gap."
@@ -91,29 +102,49 @@ def build_server(client: GRiTS, *, online=False):
 
     if client.workspace is not None:
         catalog = client.catalog()  # Fail before starting if the selected workspace is missing.
-        # On Windows, loading SciPy's BLAS DLL while the stdio reader is active can block.
-        if sys.platform == "win32" and "s3" in catalog and find_spec("s3_grits") is not None:
-            import_module("s3_grits.grid")
+        # Loading BLAS after the Windows stdio reader starts can block the first spatial query.
+        if sys.platform == "win32":
+            if find_spec("numpy") is not None:
+                import_module("numpy")
+            if "s3" in catalog and find_spec("s3_grits") is not None:
+                import_module("s3_grits.grid")
+
+        def location(lon, lat, window_m, region, bbox):
+            if region is None and bbox is None:
+                return client.point(lon, lat, window_m)
+            if lon is not None or lat is not None or window_m or (region is not None and bbox is not None):
+                raise ValueError("Choose exactly one point, bbox or saved region")
+            if bbox is not None:
+                if len(bbox) != 4:
+                    raise ValueError("Use west, south, east, north")
+                return client.bbox(*bbox)
+            try:
+                return client.region(region)
+            except Exception:  # noqa: BLE001
+                raise ValueError("Check the saved name in local_catalog") from None
 
         @server.tool(annotations=READ_ONLY, structured_output=True)
         def local_catalog() -> dict[str, Any]:
-            """List registered inputs, local variables, plannable keys and S2/SCL reader issues. No paths or scene IDs."""
+            """List registered inputs, named boundaries, regional batches, plannable keys and reader issues. No paths or scene IDs."""
             return _local_result(client.inventory)
 
         @server.tool(annotations=READ_ONLY, structured_output=True)
         def query_series(
-            lon: float,
-            lat: float,
             start: str,
             end: str,
+            lon: float | None = None,
+            lat: float | None = None,
+            region: str | None = None,
+            bbox: list[float] | None = None,
             variables: list[str] | None = None,
             window_m: int = 0,
             tile: str | None = None,
             track: str | None = None,
             view: Literal["coverage", "compare", "records", "plan"] = "coverage",
         ) -> dict[str, Any]:
-            """Read a WGS84 point from registered inputs, UTC dates [start, end). Omit variables for all. Width is in metres.
-            Use local_catalog for keys. S5P, S3, NTL, Landsat MSS and ERA5 sample a single cell or node.
+            """Read registered data for UTC dates [start,end). Use a WGS84 point, bbox [W,S,E,N] or saved region name.
+            Use local_catalog for keys and names. Width in metres is for points only. For regions report grid scope,
+            covered/valid/total counts and the median rule. A point archive cannot supply a regional statistic.
             Specify tile or track if ambiguous. Compare aligns accepted UTC label months only.
             Plan checks local bins offline, proposes searches for empty bins and never downloads.
             Inspect missing_hours for ERA5. Request at most 250 records per variable, e.g. ten days of hourly data."""
@@ -124,7 +155,13 @@ def build_server(client: GRiTS, *, online=False):
                 "plan": client.acquisition_plan,
             }[view]
             return _local_result(
-                action, client.point(lon, lat, window_m), start, end, variables, tile=tile, track=track
+                action,
+                location(lon, lat, window_m, region, bbox),
+                start,
+                end,
+                variables,
+                tile=tile,
+                track=track,
             )
 
         @server.tool(annotations=READ_ONLY, structured_output=True)
@@ -143,11 +180,13 @@ def build_server(client: GRiTS, *, online=False):
                 structured_output=True,
             )
             def online_plan(
-                lon: float,
-                lat: float,
                 start: str,
                 end: str,
                 variables: list[str],
+                lon: float | None = None,
+                lat: float | None = None,
+                region: str | None = None,
+                bbox: list[float] | None = None,
                 tile: str | None = None,
                 track: str | None = None,
                 point_cube: bool = False,
@@ -155,12 +194,12 @@ def build_server(client: GRiTS, *, online=False):
             ) -> dict[str, Any]:
                 """After consent, check local bins then disclose point or grid, dates and products to public catalogues.
                 Use UTC [start, end), explicit keys, no window. Report incomplete and reference-only results.
-                Use build to preview native NTL/S3/ERA5 and point S1/S2/HLS/Landsat jobs.
+                Use build for seven sources. Specify a point, bbox [W,S,E,N] or saved region. Region lookups disclose the search bounds.
                 point_cube restricts the preview to the four point sources. Choose at most one mode.
                 No downloads, installation, confirmation or writes. Review in the CLI."""
                 return _local_result(
                     client.online_plan,
-                    client.point(lon, lat),
+                    location(lon, lat, 0, region, bbox),
                     start,
                     end,
                     variables,

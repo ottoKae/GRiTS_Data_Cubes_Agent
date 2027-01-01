@@ -60,13 +60,16 @@ def black_marble(path):
             layer[row, col] = {RAD: 17.5, "QF_Cloud_Mask": 48}.get(name, 0)
 
 
-def test_ntl_handoff_builds_then_registers_verified_native_tile(db, tmp_path, monkeypatch):
+@pytest.mark.parametrize(
+    "area", [None, GRiTS.bbox(113.971, 22.526, 113.974, 22.528)], ids=["point", "region"]
+)
+def test_ntl_handoff_builds_then_registers_verified_native_tile(db, tmp_path, monkeypatch, area):
     item = granule()
     name = item["umm"]["DataGranule"]["Identifiers"][0]["Identifier"]
     fixture = tmp_path / name
     black_marble(fixture)
     cmr(monkeypatch, granule(size=fixture.stat().st_size))
-    args = POINT, START, END, ["ntl.a2"]
+    args = area or POINT, START, END, ["ntl.a2"]
     (job,) = db.online_plan(*args, build=True)["jobs"]
     # Substitute only the authenticated fetch. Keep the real build, replay and query.
     original = subprocess.run
@@ -89,6 +92,11 @@ def test_ntl_handoff_builds_then_registers_verified_native_tile(db, tmp_path, mo
     assert db.inventory()["variables"] == ["ntl.a2"]
     assert db.timeseries(*args)["series"]["ntl.a2"]["records"][0]["value"] == 17.5
     assert db.online_plan(*args, build=True)["jobs"] == []
+    if area:
+        subset = result.pop("regional")
+        assert subset["status"] == "registered"
+        assert subset["region_id"] == job["region_id"]
+        assert db.timeseries(*args)["series"]["ntl.a2"]["origin"] == "regional_cube"
     assert db.build(job["job_id"]) == result
     catalog = tmp_path / result["batch"] / "catalog.parquet"
     catalog.write_bytes(b"modified synthetic catalogue")
@@ -220,7 +228,8 @@ def _stub_ncss(monkeypatch, payload, *, changed=False):
     return requests
 
 
-def test_era5_full_processor_and_offline_recovery(db, tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize("area", [None, GRiTS.bbox(113.74, 22.49, 114.01, 22.76)], ids=["point", "region"])
+def test_era5_full_processor_and_offline_recovery(db, tmp_path, monkeypatch, capsys, area):
     values = np.arange(24 * 2 * 2, dtype="float32").reshape((24, 2, 2)) + 250
     raw = tmp_path / "synthetic.nc"
     xr.Dataset(
@@ -233,14 +242,19 @@ def test_era5_full_processor_and_offline_recovery(db, tmp_path, monkeypatch, cap
     ).to_netcdf(raw)
     payload = raw.read_bytes()
     requests = _stub_ncss(monkeypatch, payload)
-    args = POINT, START, END, ["era5.t2m"]
+    args = area or POINT, START, END, ["era5.t2m"]
     (job,) = db.online_plan(*args, build=True)["jobs"]
     result = db.handoff(*args, job_id=job["job_id"], build=True, max_mib=2)
     assert result["status"] == "registered" and result["transferred_bytes"] == len(payload)
     group = db.timeseries(*args)["series"]["era5.t2m"]
     assert group["returned"] == 24 and group["missing_hours"] == 0
-    assert [r["value"] for r in group["records"]] == values[:, 1, 1].tolist()
     assert not db.online_plan(*args, build=True)["remote_checked"]
+    if area:
+        assert job["target_centres"] == 4 and job["subset"]["bbox"] == [113.75, 22.5, 114, 22.75]
+        assert result["regional"]["records"] == 24 and group["origin"] == "regional_cube"
+        assert [r["value"] for r in group["records"]] == np.median(values, axis=(1, 2)).tolist()
+        return
+    assert [r["value"] for r in group["records"]] == values[:, 1, 1].tolist()
 
     # Keep only the staged plan, transfer evidence and cached NetCDF in a separate test workspace.
     other = GRiTS(tmp_path / "retry")

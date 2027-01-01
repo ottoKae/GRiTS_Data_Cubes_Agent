@@ -215,13 +215,14 @@ def _overlap(folder, job, series):
                     raise ValueError("Overlapping point job. Refresh the local plan.")
 
 
-def build(folder, job, rows, max_mib):
+def transfer(folder, job, rows, max_mib, *, region=None):
     """Run only our installed worker in the pinned producer's Python, never a saved command."""
+    kind = "Point" if region is None else "Region"
     if type(max_mib) is not int or max_mib < 1:
-        raise ValueError("Point cubes require a positive --max-mib")
+        raise ValueError(f"{kind} cubes require a positive --max-mib")
     python = manager.interpreter(job["source"])
     target = _local(folder / "requests" / job["job_id"])
-    index = _local(folder / "points")
+    index = _local(folder / ("points" if region is None else "areas"))
     index.mkdir(mode=0o700, exist_ok=True)
     if target.exists():
         raise ValueError("Already used job directory. Inspect the private receipt before retrying.")
@@ -229,22 +230,28 @@ def build(folder, job, rows, max_mib):
     target.mkdir(parents=True, mode=0o700, exist_ok=False)
     review = dict(job, max_mib=max_mib)
     (target / "review.json").write_text(json.dumps(review, indent=2), encoding="utf-8")
-    code = _run(python, target, review, rows)
+    payload = review if region is None else dict(review, geometry=region)
+    code = _run(python, target, payload, rows)
     state = _local(target / "transfer.json")
     transfer = json.loads(state.read_bytes()) if state.is_file() else {"stage": "worker"}
     if code or not transfer.get("complete") or not 0 < transfer["bytes"] <= limit:
         # Retain failed evidence. A new explicit confirmation may then use a different limit.
         failed = _local(target.with_name(f"{target.name}-failed-{time.time_ns()}"))
         _local(target).rename(failed)
-        raise RuntimeError(f"Point cube not registered ({transfer['stage']}). Inspect {failed}")
-    entry = dict(
+        raise RuntimeError(f"{kind} cube not registered ({transfer['stage']}). Inspect {failed}")
+    return target, dict(
         review,
         mode="handoff",
         status="registered",
         transferred_bytes=transfer["bytes"],
         directory=target.relative_to(folder.parent).as_posix(),
-        cube_sha256=_digest(target / "cube.zarr"),
     )
+
+
+def build(folder, job, rows, max_mib):
+    target, entry = transfer(folder, job, rows, max_mib)
+    index = _local(folder / "points")
+    entry["cube_sha256"] = _digest(target / "cube.zarr")
     series = _records(folder, entry)
     if any(not values for values in series.values()):
         raise ValueError("No complete point labels")

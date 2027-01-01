@@ -26,7 +26,7 @@ MAX_WINDOWS = 64
 def validate(aoi, variables, tile, track, job_id, max_mib):
     if not variables or any(v not in PRODUCTS for v in variables):
         raise ValueError("Specify native --variables from catalog list (plannable)")
-    if aoi["window_m"] or aoi["lon"] == 180 or abs(aoi["lat"]) == 90:
+    if "type" not in aoi and (aoi["window_m"] or aoi["lon"] == 180 or abs(aoi["lat"]) == 90):
         raise ValueError("Online lookup requires a point, longitude in [-180, 180) and latitude in (-90, 90)")
     if tile is not None and not re.fullmatch(cat.MGRS, tile):
         raise ValueError("Use an MGRS tile such as 49QHE")
@@ -39,7 +39,10 @@ def validate(aoi, variables, tile, track, job_id, max_mib):
 
 
 def _records(job, point, cache):
-    args = point["lon"], point["lat"], job["start"], job["end_exclusive"]
+    # A bbox search uses the complete extent. No single point represents the polygon.
+    spatial = {"bounds": job["bounds"]} if job["spatial_scope"] == "region_bbox" else {}
+    args = point.get("lon", 0), point.get("lat", 0), job["start"], job["end_exclusive"]
+    assets = bool(job.get("point_cube") or job.get("area_cube"))
     source, tile = job["source"], job.get("tile")
     if source == "era5":
         yield from cat._ncar(job["variables"], args[2], args[3], cache)
@@ -48,12 +51,12 @@ def _records(job, point, cache):
     elif source in ("s1", "hls", "ntl"):
         names = {"s1": ["OPERA_L2_RTC-S1_V1"], "hls": ["HLSL30", "HLSS30"]}.get(source, [job["product"]])
         for name in names:
-            yield from cat._nasa(name, *args, tile, job.get("track"), point_cube=job.get("point_cube", False))
+            yield from cat._nasa(name, *args, tile, job.get("track"), point_cube=assets, **spatial)
     else:
         landsat = "landsat-c2-l1" if "MSS" in job["product"] else "landsat-c2-l2"
         collection = {"s2": cat.S2_COLLECTION, "s3": cat.S3_COLLECTION}.get(source, landsat)
         yield from cat._stac(
-            collection, *args, tile, point_variables=job["variables"] if job.get("point_cube") else ()
+            collection, *args, tile, point_variables=job["variables"] if assets else (), **spatial
         )
 
 
@@ -83,7 +86,11 @@ def _job(plan, search, start, end):
             job["track"] = plan["track"] or group.get("track")
         job["tile"] = plan["tile"] or group.get("tile") or (job.get("track") or "")[:5] or None
         validate(plan["aoi"], job["variables"], job["tile"], job.get("track"), None, None)
-    if source == "ntl":
+    if plan["aoi"].get("type") == "region":
+        from .area_plan import configure
+
+        configure(job, search, plan["aoi"])
+    elif source == "ntl":
         job["tile"] = cat._tile(plan["aoi"]["lon"], plan["aoi"]["lat"])
     return job
 
@@ -162,7 +169,7 @@ def _key(folder, plan, job, rows, files):
     return hashlib.sha256(json.dumps(payload, sort_keys=True, allow_nan=False).encode()).hexdigest()[:24]
 
 
-def lookup(plan, folder, job_id, max_mib, *, point_cube=False, build=False):
+def lookup(plan, folder, job_id, max_mib, *, point_cube=False, build=False, region=None):
     from . import point_assets
     from .handoff import prepare, run
 
@@ -179,7 +186,7 @@ def lookup(plan, folder, job_id, max_mib, *, point_cube=False, build=False):
         and any(key.startswith(("s1.", "hls.")) for key in plan["series"])
         and not (plan["start"].endswith("-01") and plan["end_exclusive"].endswith("-01"))
     ):
-        raise ValueError("S1 and HLS point cubes require whole UTC months")
+        raise ValueError("S1 and HLS builds require whole UTC months")
     jobs, cache, matched = [], {}, None
     for search in plan["searches"]:
         for start, end in _windows(search, build):
@@ -191,9 +198,10 @@ def lookup(plan, folder, job_id, max_mib, *, point_cube=False, build=False):
         if build:
             job["build"] = True
         if point_cube or (build and job["source"] in point_assets.HOSTS):
-            job["point_cube"] = True
+            job["point_cube" if region is None else "area_cube"] = True
+        anchor = job.get("verification_point", plan["aoi"])
         try:
-            rows = _collect(job, plan["aoi"], cache)
+            rows = _collect(job, anchor, cache)
         except (ValueError, LookupError, TypeError, OSError, OverflowError, AttributeError) as exc:
             reason = str(exc) if isinstance(exc, cat.Incomplete) else "invalid_response"
             job.update(status="incomplete", reason=reason, candidates=None, estimated_bytes=None)
@@ -201,9 +209,12 @@ def lookup(plan, folder, job_id, max_mib, *, point_cube=False, build=False):
         _summarize(job, rows)
         if job["status"] == "no_matches":
             continue
-        if job.get("point_cube"):
+        if region is not None and not build:
+            job["next"] = "review_with_build"
+            continue
+        if job.get("point_cube") or job.get("area_cube"):
             point_assets.describe(job, rows)
-        files = prepare(job, plan["aoi"])
+        files = prepare(job, anchor)
         if files is None:
             continue
         job["job_id"] = _key(folder, plan, job, rows, files)
@@ -213,6 +224,10 @@ def lookup(plan, folder, job_id, max_mib, *, point_cube=False, build=False):
     if job_id is not None:
         if not matched:
             raise ValueError("No matching current job. Review the refreshed online plan before confirming.")
+        if region is not None:
+            from .region_build import execute
+
+            return execute(folder, *matched, max_mib, region)
         return run(folder, *matched, max_mib)
     known = sum(job.get("known_bytes", 0) for job in jobs)
     return dict(
