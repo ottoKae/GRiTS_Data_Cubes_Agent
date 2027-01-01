@@ -31,7 +31,7 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install ".[dev,agent]"
       - run: python -m ruff check src tests examples scripts
-      - run: python -m pytest -q -p no:cacheprovider tests/test_client.py tests/test_series_guide.py tests/test_mcp.py tests/test_planning.py tests/test_updates.py tests/test_online.py
+      - run: python -m pytest -q -p no:cacheprovider tests/test_client.py tests/test_series_guide.py tests/test_mcp.py tests/test_planning.py tests/test_updates.py tests/test_online.py tests/test_point_cube.py
       - run: grits shenzhen
         working-directory: ${{ runner.temp }}
 
@@ -65,4 +65,4 @@ jobs:
           grits update aef
           grits run --command aef-grits-points aef -- --help
           grits run --command aef-grits-grid aef -- --help
-      - run: python -m pytest -q -p no:cacheprovider tests/test_producer_integration.py tests/test_native.py tests/test_exporters.py tests/test_point_series.py
+      - run: python -m pytest -q -p no:cacheprovider tests/test_producer_integration.py tests/test_native.py tests/test_exporters.py tests/test_point_series.py tests/test_point_build.py

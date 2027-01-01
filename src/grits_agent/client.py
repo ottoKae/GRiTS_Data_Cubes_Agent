@@ -230,7 +230,13 @@ class GRiTS:
         return roots
 
     def _inventory(self):
+        from .point_cube import registrations
+
         result = {}
+        if self.workspace is not None:
+            keys = {key for entry in registrations(self._index()) for key in entry["variables"]}
+            if keys:
+                result["point_cube"] = keys
         for kind, folder in self._roots().items():
             try:
                 result[kind] = _check(kind, folder)
@@ -264,7 +270,7 @@ class GRiTS:
 
     def _variables(self, state):
         result = set().union(*(keys for keys in state.values() if keys))
-        if state.get("scl") is None:
+        if state.get("scl") is None and "s2.ndvi" not in state.get("point_cube", ()):
             result.discard("s2.ndvi")
         if state.get("table") is not None:
             path = self._roots()["table"] / "series.csv"
@@ -306,25 +312,29 @@ class GRiTS:
             raise ValueError("Choose a workspace explicitly before planning")
         return self._read(aoi, start, end, variables, tile, track, planning=True)
 
-    def online_plan(self, aoi, start, end, variables, *, tile=None, track=None):
+    def online_plan(self, aoi, start, end, variables, *, tile=None, track=None, point_cube=False):
         """Read local coverage, then query public metadata for empty time bins only."""
-        return self._online(aoi, start, end, variables, tile, track, None, None)
+        return self._online(aoi, start, end, variables, tile, track, None, None, point_cube)
 
-    def handoff(self, aoi, start, end, variables, *, job_id, max_mib=None, tile=None, track=None):
+    def handoff(
+        self, aoi, start, end, variables, *, job_id, max_mib=None, tile=None, track=None, point_cube=False
+    ):
         """Rebuild one reviewed job and delegate only the matching action to its pinned tool."""
         if not job_id:
             raise ValueError("Use the job_id from a reviewed online plan")
-        return self._online(aoi, start, end, variables, tile, track, job_id, max_mib)
+        return self._online(aoi, start, end, variables, tile, track, job_id, max_mib, point_cube)
 
-    def _online(self, aoi, start, end, variables, tile, track, job_id, max_mib):
+    def _online(self, aoi, start, end, variables, tile, track, job_id, max_mib, point_cube):
         from .online import lookup, validate
 
         folder = self._index()
         aoi = self.point(**aoi)
         aoi.update(lon=float(aoi["lon"]), lat=float(aoi["lat"]))
         validate(aoi, variables, tile, track, job_id, max_mib)
+        if point_cube and job_id and max_mib is None:
+            raise ValueError("Point cube confirmation requires --max-mib")
         result = self._read(aoi, start, end, variables, tile, track, planning=True, online=True)
-        return lookup(result, folder, job_id, max_mib)
+        return lookup(result, folder, job_id, max_mib, point_cube=point_cube)
 
     def _read(self, aoi, start, end, variables, tile, track, *, planning, online=False):
         aoi = self.point(**aoi)
@@ -371,6 +381,10 @@ class GRiTS:
                 reason = "check_reader" if isinstance(exc, ImportError) else "check_input"
                 for key in keys:
                     groups[key] = {"status": "unavailable", "reason": reason}
+        from .point_cube import join
+
+        if self.workspace is not None:
+            join(self._index(), groups, table, aoi, start, end, variables, tile, track)
         for key in variables:
             group = groups.get(key)
             if group is None:

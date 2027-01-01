@@ -155,6 +155,13 @@ def install(sources=(), profile=None):
     return results
 
 
+def interpreter(source):
+    """Use the same verified provider environment for the point reader."""
+    (spec,) = plan([source])
+    executable(source)
+    return _bin(_directory(spec), "python")
+
+
 def executable(source, command=None):
     """Return a verified executable from the pinned independent environment."""
     (spec,) = plan([source])

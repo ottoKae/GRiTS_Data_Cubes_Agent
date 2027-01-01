@@ -68,6 +68,8 @@ codex mcp add grits-online -- /absolute/path/to/python -I -B -m grits_agent --wo
 
 Call `online_plan` with `variables=["ntl.a2","s3.lst"]`, `start="2025-12-01"` and `end="2026-01-01"`. This tool checks local evidence first. Keep unknown sizes, reference-only products and incomplete results separate. Report the actual action offered by each provider. A plan ID does not grant permission. The server cannot confirm a job, install tools or download data. Let the user review and confirm through the [CLI or Python](USAGE.md#online). If the tool is absent, stay with the offline plan.
 
+For a single point, set `point_cube=true` to preview an [S1, S2, HLS or Landsat point cube](USAGE.md#point-cube). Try *“Check VV, VH and HLS NDVI at this Shenzhen Bay point for November 2025. List candidate orbits and access requirements. Stop before downloading.”* Explain `reference_bytes` and keep unknown transfer sizes `null`. Leave confirmation and the per-job limit to the user. After registration, call `query_series` with the same coordinates and `window_m=0`. Report accepted records, gaps and shared months separately.
+
 ## Disconnect
 
 To disconnect a server, use `codex mcp remove grits`, `codex mcp remove grits-local` or `codex mcp remove grits-online` for the chosen name. This leaves the cubes and Python environments untouched.

@@ -92,7 +92,7 @@ If you have local cubes, [register them first](#plan-a-search). An empty workspa
 
 ### Read the result
 
-`series` describes local evidence. `searches` shows the proposed windows, access requirements and pinned commits. `jobs` describes the online check for each product and window. Identical requests such as red and NDVI for the same Landsat product share a search. S1 and HLS split at year boundaries to preserve the requested months.
+`series` describes local evidence. `searches` shows the proposed windows, access requirements and pinned commits. `jobs` describes the online check for each product and window. Identical requests such as red and NDVI for the same Landsat product share a search. S1 and HLS split at year boundaries to preserve the requested months. The table describes the default handoff. For one coordinate, consider a [bounded point cube](#point-cube).
 
 | Tool | Public lookup and size basis | What one confirmation does |
 | --- | --- | --- |
@@ -108,11 +108,11 @@ If you have local cubes, [register them first](#plan-a-search). An empty workspa
 * `candidates` counts catalogue items. `distinct_dates` counts their UTC start dates. For ERA5 use `candidate_hours` by variable. Shorten the interval or select a subset of variables if the files cover only part of the request. A match does not guarantee a valid pixel. `no_matches` applies only to the filters and period checked. An `incomplete` job has no count or confirmation ID. Retry with a smaller interval if needed. A request accepts up to 64 search windows and each paged lookup reads up to 64 pages.
 * For native satellite products, `candidate_bins` and `unmatched_bins` use the same units as the local check. `unmatched_windows` lists the first 12 gaps with no catalogue candidate and `additional_windows` gives the remaining count. The S5P proxy cannot establish L3 gaps.
 * `known_bytes` sums items with a catalogue size for the stated assets. `estimated_bytes` is `null` when the total is unknown or no lookup ran. Keep `reference_bytes` separate. Transfer overhead, retries, build space and fees are outside these figures. `estimated_cost` stays `null`.
-* Where tiles overlap, `tile_options` gives counts and bytes for each choice. The selected transfer estimate stays unknown until you choose. Repeat with `--tile 49QHE`, for example. S1 and Landsat require an MGRS tile before handoff. For multiple S1 orbits choose an offered direction and number, e.g. `--track 49QHE_ASCENDING_TK11`. Verify the selected tile covers the point. Full-tile plans may include more than the point lookup. Complete the last calendar month before handing off S1 or HLS.
+* Where tiles overlap, `tile_options` gives counts and bytes for each choice. The selected transfer estimate stays unknown until you choose. Repeat with `--tile 49QHE`, for example. Default S1 and Landsat handoffs require an MGRS tile. For multiple S1 orbits choose an offered direction and number, e.g. `--track 49QHE_ASCENDING_TK11`. Verify the selected tile covers the point. Full-tile plans may include more than the point lookup. Complete the last calendar month before handing off S1 or HLS.
 
 ### Confirm one job
 
-Review `source`, `revision`, dates, grid, `size_basis`, `action` and `provider_args`. Verify access rights and charges. The ordinary online lookup never installs or runs a provider. If needed, [install just that tool](#choose-tools). To approve, repeat the same query with `--confirm JOB_ID`. Use the exact ID from the reviewed job. For `action=download` also set `--max-mib` to your own positive limit, at least `minimum_mib`. One MiB is 1,048,576 bytes. The cap applies to this job's product transfer, not a workspace budget.
+Review `source`, `revision`, dates, grid, `size_basis`, `action` and any `provider_args`. Verify access rights and charges. The ordinary online lookup never installs or runs a provider. If needed, [install just that tool](#choose-tools). To approve, repeat the same query with `--confirm JOB_ID`. Use the exact ID from the reviewed job. For `action=download` also set `--max-mib` to your own positive limit, at least `minimum_mib`. One MiB is 1,048,576 bytes. Each job has its own product transfer budget.
 
 The example below **can download real files** once both placeholders are replaced. Use it only for a reviewed NTL or S3 job from the query above.
 
@@ -120,9 +120,9 @@ The example below **can download real files** once both placeholders are replace
 grits --workspace study query --lon 113.971149 --lat 22.527422 --start 2025-12-01 --end 2026-01-01 --variables ntl.a2 s3.lst era5.t2m --online --confirm JOB_ID --max-mib LIMIT
 ```
 
-For the six planning actions omit `--max-mib`. `prepared` means the native step finished. Inspect its output and the proposed `after_review` arguments before running any further command with `grits run ID -- ...` from the job directory. No other step runs automatically. S5P needs the native plan ID for its download.
+For the six default planning actions omit `--max-mib`. `prepared` means the native step finished. Inspect its output and the proposed `after_review` arguments before running any further command with `grits run ID -- ...` from the job directory. No other step runs automatically. S5P needs the native plan ID for its download.
 
-The Agent rebuilds the plan and checks the selected job against the workspace, local evidence, parameters, provider revision and live file list. A changed job needs fresh approval. It never executes saved JSON. Each job uses a new `.grits/requests/JOB_ID/` with a private review, step logs and a success receipt. An existing directory blocks replay. Check partial transfers and the provider's resume rules before retrying. Raw downloads still need the provider's build, QC and explicit registration.
+The Agent rebuilds the plan and checks the selected job against the workspace, local evidence, parameters, provider revision and live file list. A changed job needs fresh approval. It never executes saved JSON. Each job uses a new `.grits/requests/JOB_ID/` with a private review, step logs and a success receipt. An existing directory blocks replay. Check partial transfers and the provider's resume rules before retrying. Raw NTL and S3 downloads still need the provider's build, QC and explicit registration.
 
 ```python
 from grits_agent import GRiTS
@@ -136,6 +136,55 @@ for job in plan["jobs"]:
 ```
 
 After human review, Python callers can repeat the arguments with `db.handoff(..., job_id=reviewed_id, max_mib=approved_limit)` for one bounded transfer. Keep confirmation out of unattended loops. The [optional MCP tool](AGENT.md#online) only returns plans.
+
+## Point cube
+
+Use this path for a **single WGS84 coordinate**. Keep the default width of zero. Each product contributes the native cell containing that point. Cell boundaries and observation times can differ, even at the same nominal resolution. Use the regular provider workflow above for larger windows or tiles.
+
+**1. Preview without fetching pixels.** This sends the point, date range and product choices to the public catalogues. UTC dates include the start and exclude the end. S1 and HLS require complete calendar months. The example selects one tile and one S1 orbit. Omit the track to review the available orbits.
+
+```sh
+grits init study
+grits --workspace study query --lon 113.971149 --lat 22.527422 --start 2025-11-01 --end 2025-12-01 --variables s1.vv s1.vh s2.ndvi hls.ndvi landsat.red landsat.ndvi --tile 49QHE --track 49QHE_ASCENDING_TK11 --online --point-cube
+```
+
+Choose one `action=build_point_cube` job. Check `source`, dates, `tile`, `track`, `bands`, `asset_count`, `requires` and `revision`. Landsat uses the original scene grid and needs no tile selection. For S2 or HLS overlap, select one offered tile. A catalogue match says nothing about clouds at the point.
+
+**2. Authorize one transfer.** Install only the selected tool in its own environment. For example, `grits install hls --apply` installs the HLS software. S1 and HLS need [NASA Earthdata Login](https://urs.earthdata.nasa.gov/) and a local [netrc entry](https://urs.earthdata.nasa.gov/documentation/for_users/data_access/curl_and_wget) for `urs.earthdata.nasa.gov`. Use `~/.netrc` or an absolute local path in `NETRC`. Windows also supports `_netrc`. S2 uses public HTTPS. The Landsat tool requests temporary [Planetary Computer access](https://planetarycomputer.microsoft.com/docs/concepts/sas/). Keep credentials out of prompts and commands.
+
+Replace `JOB_ID` with the reviewed identifier and `MIB` with your positive integer limit. **This command downloads product data.** Review each additional job separately. A changed catalogue or local inventory can require a new preview.
+
+```sh
+grits --workspace study query --lon 113.971149 --lat 22.527422 --start 2025-11-01 --end 2025-12-01 --variables s1.vv s1.vh s2.ndvi hls.ndvi landsat.red landsat.ndvi --tile 49QHE --track 49QHE_ASCENDING_TK11 --online --point-cube --confirm JOB_ID --max-mib MIB
+```
+
+The worker reads compressed GeoTIFF blocks covering the point. `estimated_bytes=null` means block sizes are unknown. `reference_bytes` describes the catalogue assets or decoded planes. One limit covers all requested product ranges, including headers inside the TIFFs and all quality layers. Catalogue traffic, login, signing, network overhead and any new attempt have separate costs. There is no automatic retry or whole-file fallback. The cap applies to one job. Track cumulative usage separately.
+
+| Output | Cell, time and quality rule |
+| --- | --- |
+| `s1.vv`, `s1.vh` | OPERA RTC, 30 m. Keep finite, positive VV/VH pairs on one orbit. Take the monthly median of linear burst samples per polarization, then convert to dB. |
+| `s2.ndvi` | L2A at 10 m per scene. Scale B04 and B08 using the catalogue. Require nonnegative, non-fill values and a covering 20 m SCL cell in classes 4, 5 or 6. |
+| `hls.ndvi` | L30 and S30 at 30 m. Drop fill and Fmask bits 1, 2 and 3. Require at least three valid pairs per month. Form NDVI from median red (B04) and NIR (L30 B05 or S30 B8A). |
+| `landsat.red`, `landsat.ndvi` | Collection 2 L2, 30 m per scene. Exclude fill, QA_PIXEL bits 0–5 and nonzero QA_RADSAT. Keep scaled reflectance in [0, 1]. |
+| `landsat.mss_red_dn` | MSS L1, 60 m per scene. Keep red DN separately. Exclude fill and nonzero QA_RADSAT. |
+
+NDVI requires a positive denominator. Monthly labels use the first UTC day of the month. The point calculation uses original product cells and can differ from a resampled tile mosaic.
+
+**3. Read the registered cube offline.** After `status=registered`, omit the online flags. Once two or more sources are registered, compare their accepted months. The last command checks all six example variables, so missing inputs stay visible.
+
+```sh
+grits --workspace study catalog list
+grits --workspace study query --lon 113.971149 --lat 22.527422 --start 2025-11-01 --end 2025-12-01 --coverage
+grits --workspace study query --lon 113.971149 --lat 22.527422 --start 2025-11-01 --end 2025-12-01 --variables s1.vv s1.vh s2.ndvi hls.ndvi landsat.red landsat.ndvi --tile 49QHE --track 49QHE_ASCENDING_TK11 --compare
+```
+
+Remove `--coverage` to inspect the values and `cells`. Use the exact same coordinates. QC failures have `value=null` and count as observed labels. Gap planning works by month for these sources. One scene in a month does not establish complete scene coverage. Use a narrower date range to check other scene dates.
+
+Each job writes a separate `.grits/requests/JOB_ID/cube.zarr` in Zarr v3. Arrays use `(time, lat, lon)` with one requested position, units and a `_valid` mask. The `observations` group holds raw cell values and acquisition times. Root attributes link scene IDs, cell grids, calibration, QC rules, revision and series. Monthly arrays include observation and contributing counts. The worker reads back the arrays before the Agent publishes a registration in `.grits/points/`. Local queries verify the cube digest and read the series from metadata. Keep the workspace private on a filesystem supporting hard links.
+
+If the transfer stops, inspect the private `review.json` and `transfer.json` under `.grits/requests/`. A failed worker leaves a separate failed attempt without a registration. Review the remaining allowance before confirming again. Successful cubes remain separate and appear together in a query. Existing native registrations stay intact. Avoid duplicate labels from different archives in the same workspace.
+
+Python uses `point_cube=True` on both `db.online_plan(...)` and `db.handoff(..., job_id=reviewed_id, max_mib=approved_limit)`. Use ordinary `db.timeseries(...)` or `db.compare(...)` after registration. MCP exposes previews and reads only.
 
 ## Bring a table
 

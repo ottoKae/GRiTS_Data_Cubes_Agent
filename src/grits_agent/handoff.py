@@ -46,7 +46,9 @@ def prepare(job, point):
     first, last = date.fromisoformat(start[:10]), date.fromisoformat(end[:10]) - timedelta(days=1)
     lon, lat = point["lon"], point["lat"]
     w, s = math.floor(lon), math.floor(lat)
-    if source in ("s1", "s2", "landsat", "hls") and not tile:
+    if job.get("point_cube") and source == "landsat":
+        job.pop("tile", None)
+    elif source in ("s1", "s2", "landsat", "hls") and not tile:
         job["next"] = "select_tile"
         return None
     if source == "s1" and not job.get("track"):
@@ -55,6 +57,23 @@ def prepare(job, point):
     if source in ("s1", "hls") and not end.endswith("-01"):
         job["next"] = "review_partial_month"
         return None
+    if job.get("point_cube"):
+        support = {
+            "s1": "RTC point, monthly median linear power converted to dB",
+            "s2": "L2A point per scene with native SCL",
+            "hls": "HLS point, monthly median reflectances, at least 3 valid observations",
+            "landsat": "Collection 2 point per scene with pixel and saturation QA",
+        }[source]
+        job.update(
+            action="build_point_cube",
+            point=point,
+            register=True,
+            format="Zarr v3",
+            support=support,
+            max_mib_required=True,
+            runner="pinned provider Python",
+        )
+        return {}
     files, commands = {}, []
     if source in ("s3", "ntl"):
         if job["estimated_bytes"] is None:
@@ -252,6 +271,10 @@ def _verify_s3(path, job, rows):
 
 
 def run(folder, job, rows, files, max_mib):
+    if job["action"] == "build_point_cube":
+        from .point_cube import build
+
+        return build(folder, job, rows, max_mib)
     download = job["action"] == "download"
     if download:
         if max_mib is None or max_mib < job["minimum_mib"]:

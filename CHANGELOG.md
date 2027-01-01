@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.0rc6
+
+* Add [bounded point cubes](docs/USAGE.md#point-cube) for S1, S2, HLS and Landsat. Preview each product, confirm one job with a positive MiB limit and sample native science and quality layers. Existing provider workflows remain available.
+* Verify the Zarr v3 values, quality masks, timestamps and native cell metadata before local registration. Query the same point offline and compare accepted months. Preserve QC rejections and failed transfer receipts.
+* Offer point previews on opt-in MCP servers. Confirmation and execution stay in the CLI and Python client.
+
 ## 0.1.0rc5
 
 * Add [opt-in public catalogue searches](docs/USAGE.md#online) for the 19 point variables from eight independent tools. Local coverage and QC determine which time windows are queried. Partial responses, reference products and unknown transfer sizes stay explicit.
