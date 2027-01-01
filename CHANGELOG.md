@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.0rc5
+
+* Add [opt-in public catalogue searches](docs/USAGE.md#online) for the 19 point variables from eight independent tools. Local coverage and QC determine which time windows are queried. Partial responses, reference products and unknown transfer sizes stay explicit.
+* Recheck one reviewed job against the workspace, product revision and current catalogue. Delegate bounded Black Marble or SLSTR downloads to the pinned provider. The six other providers receive plans, searches or preflights for further review.
+* Keep the regular CLI and MCP queries offline. An explicitly enabled workspace server can look up metadata but cannot approve or execute a job.
+
 ## 0.1.0rc4
 
 * Keep producer repositories independent. Compare local installations to the Agent's pins with `grits update`. Explicit updates create missing target environments alongside previous installations.

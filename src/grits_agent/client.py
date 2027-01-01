@@ -306,7 +306,27 @@ class GRiTS:
             raise ValueError("Choose a workspace explicitly before planning")
         return self._read(aoi, start, end, variables, tile, track, planning=True)
 
-    def _read(self, aoi, start, end, variables, tile, track, *, planning):
+    def online_plan(self, aoi, start, end, variables, *, tile=None, track=None):
+        """Read local coverage, then query public metadata for empty time bins only."""
+        return self._online(aoi, start, end, variables, tile, track, None, None)
+
+    def handoff(self, aoi, start, end, variables, *, job_id, max_mib=None, tile=None, track=None):
+        """Rebuild one reviewed job and delegate only the matching action to its pinned tool."""
+        if not job_id:
+            raise ValueError("Use the job_id from a reviewed online plan")
+        return self._online(aoi, start, end, variables, tile, track, job_id, max_mib)
+
+    def _online(self, aoi, start, end, variables, tile, track, job_id, max_mib):
+        from .online import lookup, validate
+
+        folder = self._index()
+        aoi = self.point(**aoi)
+        aoi.update(lon=float(aoi["lon"]), lat=float(aoi["lat"]))
+        validate(aoi, variables, tile, track, job_id, max_mib)
+        result = self._read(aoi, start, end, variables, tile, track, planning=True, online=True)
+        return lookup(result, folder, job_id, max_mib)
+
+    def _read(self, aoi, start, end, variables, tile, track, *, planning, online=False):
         aoi = self.point(**aoi)
         if _day(start) >= _day(end):
             raise ValueError("Start must precede the exclusive end")
@@ -381,7 +401,7 @@ class GRiTS:
         if planning:
             from .acquisition import build
 
-            return build(result, roots, table, tile, track)
+            return build(result, roots, table, tile, track, online=online)
         return result
 
     def _native(self, roots, aoi, start, end, requested, tile, track):

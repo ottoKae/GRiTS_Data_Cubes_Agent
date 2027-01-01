@@ -155,7 +155,8 @@ def install(sources=(), profile=None):
     return results
 
 
-def run(source, command, args):
+def executable(source, command=None):
+    """Return a verified executable from the pinned independent environment."""
     (spec,) = plan([source])
     commands = spec["commands"]
     if not command and len(commands) == 1:
@@ -164,7 +165,11 @@ def run(source, command, args):
         raise ValueError("Choose --command from " + ", ".join(commands))
     folder = _directory(spec)
     marker = folder / ".grits-ready"
-    if not marker.is_file() or marker.read_text(encoding="ascii") != spec["revision"]:
+    if not _managed(folder) or marker.read_text(encoding="ascii") != spec["revision"]:
         raise ValueError(f"Install {source} before running it")
     _check(folder, spec)
-    return subprocess.run([_bin(folder, command), *args], check=False).returncode
+    return _bin(folder, command)
+
+
+def run(source, command, args):
+    return subprocess.run([executable(source, command), *args], check=False).returncode

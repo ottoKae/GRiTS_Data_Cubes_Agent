@@ -74,9 +74,68 @@ grits --workspace study-plan catalog list
 | A3 full month, A4 full year | No label in a complete calendar period. Ignore partial calendar edges when assessing gaps. Keep the actual composite bounds when interpreting records. |
 | S2, Landsat, S3 and S5P scene month | No local record for the selected point in the requested part of this month. Search for candidates without inferring a scene count. |
 
-`accepted_bins` have at least one accepted value, including zero. `qc_only_bins` contain records but none passed. Only `empty_bins` can lead to a search. A `pass` describes returned records. Empty time bins can still exist when every record passes. Tables and series explicitly marked synthetic never generate searches. Resolve ambiguous selections, unavailable inputs or a missing SCL layer first. Check `outside_grid` against the selected tile, track and footprint. The planner skips temporal counts and searches for that variable.
+`accepted_bins` have at least one accepted value, including zero. `qc_only_bins` contain records but none passed. Only `empty_bins` can lead to a search. A `pass` describes returned records. Empty time bins can still exist when every record passes. Tables and series explicitly marked synthetic never generate searches. Resolve ambiguous selections, unavailable inputs or a missing SCL layer first. Check `outside_grid` against the selected tile, track and footprint. The offline planner skips temporal counts and searches for that variable.
 
-`searches` groups matching products and time windows, using UTC `[start, end_exclusive)`. Each entry gives a provider revision, access requirements and a help command. These windows are provisional. Check the source catalogue, date conventions, area, access, volume and fees before approving any download. The planner does not contact providers, estimate charges, run commands or modify data. After a producer builds a new batch, register the intended set in a fresh workspace and repeat the check.
+`searches` groups matching products and time windows, using UTC `[start, end_exclusive)`. Each entry gives a provider revision, access requirements and a help command. These windows are provisional. Check the source catalogue, date conventions, area, access, volume and fees before approving any download. The offline planner does not contact providers, estimate charges, run commands or modify data. After a producer builds a new batch, register the intended set in a fresh workspace and repeat the check.
+
+## Online
+
+**Start with a point, UTC dates and explicit variable keys.** `--plan` stays offline. `--online` checks the same registrations, then sends the requested product and missing intervals to public catalogues. Depending on the service, it also sends the point or the surrounding cell. Use a width of zero. For sensitive locations keep the query offline. No account is needed for this metadata check.
+
+```sh
+grits init study
+grits --workspace study catalog list
+grits --workspace study query --lon 113.971149 --lat 22.527422 --start 2025-12-01 --end 2026-01-01 --variables ntl.a2 s3.lst era5.t2m --online
+```
+
+If you have local cubes, [register them first](#plan-a-search). An empty workspace checks the requested period only. It cannot establish that no files exist elsewhere. The planner skips QC-only bins, tables, synthetic series and blocked readers. For NTL, S3, ERA5 or S5P outside a registered grid it can check a new location, marked `outside_registered_grid`. A scene month with one record is occupied. This check cannot find every missing pass inside it.
+
+### Read the result
+
+`series` describes local evidence. `searches` shows the proposed windows, access requirements and pinned commits. `jobs` describes the online check for each product and window. Identical requests such as red and NDVI for the same Landsat product share a search. S1 and HLS split at year boundaries to preserve the requested months.
+
+| Tool | Public lookup and size basis | What one confirmation does |
+| --- | --- | --- |
+| NTL | [NASA CMR](https://cmr.earthdata.nasa.gov/search/site/docs/search/api.html), VNP46A1–A4 collection 002. HDF5 files for the native 10° tile | Fetch the listed files through Earthdata Cloud using the provider’s local netrc credentials and byte limit |
+| S3 | [Planetary Computer](https://planetarycomputer.microsoft.com/docs/quickstarts/reading-stac/), NTC products intersecting the 1° cell. Five core files per product | Recreate the inventory, compare names, sizes and checksums, then run a capped download |
+| S1 | NASA CMR, OPERA RTC bursts covering the point, VV + VH TIFFs | Check a monthly tile config with `doctor`. Tile processing can read additional bursts |
+| S2 | [Earth Search](https://earth-search.aws.element84.com/v1/collections/sentinel-2-c1-l2a), red, NIR and SCL assets | Validate the spectral pipeline offline. The reader still needs its separately published SCL companion |
+| HLS | NASA CMR, complete L30 and S30 v2 granules | Search scenes for one tile. Selected bands may transfer fewer bytes |
+| Landsat | Planetary Computer, C2 L2 or MSS L1. Decoded full-scene reference planes only | Fetch grid metadata and freeze a tile manifest. COG ranges and compression determine actual transfer |
+| ERA5 | [NCAR GDEX](https://gdex.ucar.edu/datasets/d633000/), global monthly surface files. Hours refer to file intervals | Plan a small NCSS subset around the point. The global file size does not measure the subset |
+| S5P | [Copernicus Data Space](https://documentation.dataspace.copernicus.eu/APIs/OData.html), OFFL NO₂ L2 passes. `reference_only` even with zero hits | Use the configured Earth Engine project for [L3 inventory](https://developers.google.com/earth-engine/datasets/catalog/COPERNICUS_S5P_OFFL_L3_NO2). This consumes project quota. Review `plan/plan.json` and its separate native ID |
+
+* `candidates` counts catalogue items. `distinct_dates` counts their UTC start dates. For ERA5 use `candidate_hours` by variable. Shorten the interval or select a subset of variables if the files cover only part of the request. A match does not guarantee a valid pixel. `no_matches` applies only to the filters and period checked. An `incomplete` job has no count or confirmation ID. Retry with a smaller interval if needed. A request accepts up to 64 search windows and each paged lookup reads up to 64 pages.
+* For native satellite products, `candidate_bins` and `unmatched_bins` use the same units as the local check. `unmatched_windows` lists the first 12 gaps with no catalogue candidate and `additional_windows` gives the remaining count. The S5P proxy cannot establish L3 gaps.
+* `known_bytes` sums items with a catalogue size for the stated assets. `estimated_bytes` is `null` when the total is unknown or no lookup ran. Keep `reference_bytes` separate. Transfer overhead, retries, build space and fees are outside these figures. `estimated_cost` stays `null`.
+* Where tiles overlap, `tile_options` gives counts and bytes for each choice. The selected transfer estimate stays unknown until you choose. Repeat with `--tile 49QHE`, for example. S1 and Landsat require an MGRS tile before handoff. For multiple S1 orbits choose an offered direction and number, e.g. `--track 49QHE_ASCENDING_TK11`. Verify the selected tile covers the point. Full-tile plans may include more than the point lookup. Complete the last calendar month before handing off S1 or HLS.
+
+### Confirm one job
+
+Review `source`, `revision`, dates, grid, `size_basis`, `action` and `provider_args`. Verify access rights and charges. The ordinary online lookup never installs or runs a provider. If needed, [install just that tool](#choose-tools). To approve, repeat the same query with `--confirm JOB_ID`. Use the exact ID from the reviewed job. For `action=download` also set `--max-mib` to your own positive limit, at least `minimum_mib`. One MiB is 1,048,576 bytes. The cap applies to this job's product transfer, not a workspace budget.
+
+The example below **can download real files** once both placeholders are replaced. Use it only for a reviewed NTL or S3 job from the query above.
+
+```sh
+grits --workspace study query --lon 113.971149 --lat 22.527422 --start 2025-12-01 --end 2026-01-01 --variables ntl.a2 s3.lst era5.t2m --online --confirm JOB_ID --max-mib LIMIT
+```
+
+For the six planning actions omit `--max-mib`. `prepared` means the native step finished. Inspect its output and the proposed `after_review` arguments before running any further command with `grits run ID -- ...` from the job directory. No other step runs automatically. S5P needs the native plan ID for its download.
+
+The Agent rebuilds the plan and checks the selected job against the workspace, local evidence, parameters, provider revision and live file list. A changed job needs fresh approval. It never executes saved JSON. Each job uses a new `.grits/requests/JOB_ID/` with a private review, step logs and a success receipt. An existing directory blocks replay. Check partial transfers and the provider's resume rules before retrying. Raw downloads still need the provider's build, QC and explicit registration.
+
+```python
+from grits_agent import GRiTS
+
+db = GRiTS("study")
+point = db.point(113.971149, 22.527422)
+variables = ["ntl.a2", "s3.lst", "era5.t2m"]
+plan = db.online_plan(point, "2025-12-01", "2026-01-01", variables)
+for job in plan["jobs"]:
+    print(job["source"], job["status"], job["estimated_bytes"], job.get("job_id"))
+```
+
+After human review, Python callers can repeat the arguments with `db.handoff(..., job_id=reviewed_id, max_mib=approved_limit)` for one bounded transfer. Keep confirmation out of unattended loops. The [optional MCP tool](AGENT.md#online) only returns plans.
 
 ## Bring a table
 

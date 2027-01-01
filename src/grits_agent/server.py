@@ -36,7 +36,9 @@ def _local_result(action, *args, **kwargs):
         ) from None
 
 
-def build_server(client: GRiTS):
+def build_server(client: GRiTS, *, online=False):
+    if online and client.workspace is None:
+        raise ValueError("Pass --workspace before mcp --online")
     server = FastMCP(
         "GRiTS Agent",
         instructions=(
@@ -82,7 +84,8 @@ def build_server(client: GRiTS):
             "S2/HLS availability in the published window. Label every demo result as synthetic. "
             "For other measurements inspect local_catalog if available, then select a supported variable, "
             "point, width, UTC dates and any required tile or track. Report coverage before values. "
-            "Use view=plan for local gaps and proposed searches. Do not infer remote availability or costs. "
+            "Use view=plan for local gaps. Only call online_plan when available and explicitly requested. "
+            "Explain coordinate disclosure first. Catalogue candidates do not guarantee quality or cost. "
             "When inputs are unavailable, state what is missing. Never guess or fill a gap."
         )
 
@@ -130,5 +133,29 @@ def build_server(client: GRiTS):
         ) -> dict[str, Any]:
             """Read registered Shenzhen case summaries or one month, or compare selected monthly calendars."""
             return _local_result(client.case, mode="local", month=month, source=source, overlap=overlap)
+
+        if online:
+
+            @server.tool(
+                annotations=ToolAnnotations(
+                    readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=True
+                ),
+                structured_output=True,
+            )
+            def online_plan(
+                lon: float,
+                lat: float,
+                start: str,
+                end: str,
+                variables: list[str],
+                tile: str | None = None,
+                track: str | None = None,
+            ) -> dict[str, Any]:
+                """After consent, check local bins then disclose point or grid, dates and products to public catalogues.
+                Use UTC [start, end), explicit keys, no window. Report incomplete and reference-only results.
+                No credentials, downloads, installation, confirmation or provider execution. Review in the CLI."""
+                return _local_result(
+                    client.online_plan, client.point(lon, lat), start, end, variables, tile=tile, track=track
+                )
 
     return server
