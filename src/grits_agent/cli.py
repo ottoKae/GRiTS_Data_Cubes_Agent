@@ -62,6 +62,9 @@ def parser():
     catalog = sub.add_parser("catalog", help="Inspect or register local inputs")
     operations = catalog.add_subparsers(dest="operation", required=True)
     operations.add_parser("list")
+    operations.add_parser(
+        "build", help="Verify and register an existing NTL, S3 or ERA5 job offline"
+    ).add_argument("job_id", metavar="JOB_ID")
     discover = operations.add_parser("discover", help="Identify candidate inputs without registering them")
     discover.add_argument("root", type=Path)
     discover.add_argument(
@@ -71,7 +74,7 @@ def parser():
     add.add_argument("kind", choices=KINDS)
     add.add_argument("root", type=Path)
     add.add_argument(
-        "--also", type=Path, action="append", help="Additional ntl or s3 batch. Repeat as needed."
+        "--also", type=Path, action="append", help="Additional ntl, s3 or era5 batch. Repeat as needed."
     )
     add.add_argument("--old-roots", nargs=2, metavar=("OLD_S2", "OLD_SCL"), help="Relocated scl only")
 
@@ -99,7 +102,13 @@ def parser():
     detail.add_argument(
         "--online", action="store_true", help="Check public metadata for empty bins of explicit variables"
     )
-    query.add_argument(
+    method = query.add_mutually_exclusive_group()
+    method.add_argument(
+        "--build",
+        action="store_true",
+        help="Review a bounded build and automatic registration for seven sources with --online",
+    )
+    method.add_argument(
         "--point-cube",
         action="store_true",
         help="Review bounded S1/S2/HLS/Landsat point sampling, Zarr build and registration with --online",
@@ -148,12 +157,16 @@ def dispatch(args):
         case "catalog":
             if args.operation == "discover":
                 return client.discover(args.root, args.children)
+            if args.operation == "build":
+                return client.build(args.job_id)
             if args.operation == "list":
                 return client.inventory()
             return client.add(args.kind, args.root, old_roots=args.old_roots, also=args.also)
         case "query":
             if client.workspace is None:
                 raise ValueError("Pass --workspace before query")
+            if args.build and not args.online:
+                raise ValueError("--build requires --online")
             if args.point_cube and not args.online:
                 raise ValueError("--point-cube requires --online")
             if (args.confirm is not None or args.max_mib is not None) and not args.online:
@@ -161,7 +174,7 @@ def dispatch(args):
             if args.max_mib is not None and args.confirm is None:
                 raise ValueError("--max-mib requires a reviewed --confirm JOB_ID")
             action = client.timeseries
-            options = {"point_cube": args.point_cube} if args.online else {}
+            options = {"point_cube": args.point_cube, "build": args.build} if args.online else {}
             if args.confirm is not None:
                 action = client.handoff
                 options.update(job_id=args.confirm, max_mib=args.max_mib)

@@ -92,7 +92,7 @@ If you have local cubes, [register them first](#plan-a-search). An empty workspa
 
 ### Read the result
 
-`series` describes local evidence. `searches` shows the proposed windows, access requirements and pinned commits. `jobs` describes the online check for each product and window. Identical requests such as red and NDVI for the same Landsat product share a search. S1 and HLS split at year boundaries to preserve the requested months. The table describes the default handoff. For one coordinate, consider a [bounded point cube](#point-cube).
+`series` describes local evidence. `searches` shows the proposed windows, access requirements and pinned commits. `jobs` describes the online check for each product and window. Identical requests such as red and NDVI for the same Landsat product share a search. S1 and HLS split at year boundaries to preserve the requested months. The table describes the default handoff. To automate construction, see [Build and register](#build-and-register).
 
 | Tool | Public lookup and size basis | What one confirmation does |
 | --- | --- | --- |
@@ -112,7 +112,7 @@ If you have local cubes, [register them first](#plan-a-search). An empty workspa
 
 ### Confirm one job
 
-Review `source`, `revision`, dates, grid, `size_basis`, `action` and any `provider_args`. Verify access rights and charges. The ordinary online lookup never installs or runs a provider. If needed, [install just that tool](#choose-tools). To approve, repeat the same query with `--confirm JOB_ID`. Use the exact ID from the reviewed job. For `action=download` also set `--max-mib` to your own positive limit, at least `minimum_mib`. One MiB is 1,048,576 bytes. Each job has its own product transfer budget.
+Review `source`, `revision`, dates, grid, `size_basis`, `action` and any `provider_args`. Verify access rights and charges. The lookup can use local readers to check coverage. It never installs software or transfers product data. If needed, [install just that tool](#choose-tools). To approve, repeat the same query with `--confirm JOB_ID`. Use the exact ID from the reviewed job. For `action=download` also set `--max-mib` to your own positive limit, at least `minimum_mib`. One MiB is 1,048,576 bytes. Each job has its own product transfer budget.
 
 The example below **can download real files** once both placeholders are replaced. Use it only for a reviewed NTL or S3 job from the query above.
 
@@ -122,7 +122,7 @@ grits --workspace study query --lon 113.971149 --lat 22.527422 --start 2025-12-0
 
 For the six default planning actions omit `--max-mib`. `prepared` means the native step finished. Inspect its output and the proposed `after_review` arguments before running any further command with `grits run ID -- ...` from the job directory. No other step runs automatically. S5P needs the native plan ID for its download.
 
-The Agent rebuilds the plan and checks the selected job against the workspace, local evidence, parameters, provider revision and live file list. A changed job needs fresh approval. It never executes saved JSON. Each job uses a new `.grits/requests/JOB_ID/` with a private review, step logs and a success receipt. An existing directory blocks replay. Check partial transfers and the provider's resume rules before retrying. Raw NTL and S3 downloads still need the provider's build, QC and explicit registration.
+The Agent rebuilds the plan and checks the selected job against the workspace, local evidence, parameters, provider revision and live file list. A changed job needs fresh approval. It never executes saved JSON. Each job uses a new `.grits/requests/JOB_ID/` with a private review, step logs and a success receipt. An existing directory blocks replay. Check partial transfers and the provider's resume rules before retrying. For completed NTL or S3 downloads use the offline build command below.
 
 ```python
 from grits_agent import GRiTS
@@ -136,6 +136,53 @@ for job in plan["jobs"]:
 ```
 
 After human review, Python callers can repeat the arguments with `db.handoff(..., job_id=reviewed_id, max_mib=approved_limit)` for one bounded transfer. Keep confirmation out of unattended loops. The [optional MCP tool](AGENT.md#online) only returns plans.
+
+## Build and register
+
+Use `--online --build` to plan a point series or gridded archive. Set the width to zero. **A coordinate selects the grid.** A native batch can contain many more cells than the selected point. The Agent preserves the three producers’ own Zarr v3 stores, Parquet catalogues and provenance.
+
+| Job | Product coverage | Verification before registration |
+| --- | --- | --- |
+| NTL · `ntl.a1` to `ntl.a4` | One 10° Black Marble tile at 15″. A1 and A2 are daily, A3 monthly and A4 annual. Use complete periods for composites. | Rebuild and replay the HDF5 inputs and check the catalogue and time labels. Requires [Earthdata Login](https://urs.earthdata.nasa.gov/) and the provider’s local [netrc](https://urs.earthdata.nasa.gov/documentation/for_users/data_access/curl_and_wget). |
+| S3 · `s3.lst` | Five SLSTR core files per NTC product intersecting the 1° cell. Retain native measurements and a 0.01° LST grid in K. | Reconcile the inventory and checksums, then replay all overpasses. Uncovered cells and rejected measurements remain distinct. |
+| ERA5 · `t2m`, `d2m`, `u10`, `v10`, `sp`, `msl` with the `era5.` prefix | One NCAR GDEX NCSS subset on the native 0.25° grid. Read the nearest node by UTC hour. | Check source identities, product manifests and complete hourly axes for every variable. A missing hour prevents registration. A non-finite value stays null. |
+
+**1. Preview one day.** Use an initialized private workspace on a filesystem with hard links. Keep Windows paths short. S3 limits the batch path including `cube` to 158 UTF-16 code units. Check disk space for raw files, staging and the finished cube.
+
+```sh
+grits --workspace study query --lon 113.971149 --lat 22.527422 --start 2025-11-14 --end 2025-11-15 --variables ntl.a2 s3.lst era5.t2m --online --build
+```
+
+Review a single `build_native_cube` job. NTL and ERA5 split at year boundaries. ERA5 requests at most a month per variable at a time, serially. Allow at least a minute per successful NCSS request. Its `reference_bytes` describes the global monthly source. The subset size remains unknown until transfer. Only complete source windows receive a job ID.
+
+**2. Install the selected provider** if needed. For example, `grits install era5 --apply` downloads software into its own environment. NTL and S3 use `ntl` and `s3`. The base client can reuse those readers when its own optional libraries are absent.
+
+**3. Approve one job.** Replace `JOB_ID` and `MIB` only after checking access, coverage, storage, quotas and costs. **The next command transfers product data.** Use the exact preview arguments. A changed local inventory or catalogue requires a fresh preview.
+
+```sh
+grits --workspace study query --lon 113.971149 --lat 22.527422 --start 2025-11-14 --end 2025-11-15 --variables ntl.a2 s3.lst era5.t2m --online --build --confirm JOB_ID --max-mib MIB
+```
+
+Use an integer of at least `minimum_mib`. NTL reports `transferred_bytes`. S3 reports `reserved_bytes` for product requests. ERA5 reports product chunks written across the job in `transferred_bytes`. It needs at least 2 MiB and holds one 1 MiB chunk in reserve. A job can stop before reaching the specified limit. Catalogue pages, authentication, protocol overhead, disk use and separate jobs have their own costs.
+
+**4. Read offline.** Only `status=registered` means the batch passed verification. Read the same point or another cell within the archive. Remove `--coverage` for values. Use `--compare` for overlapping accepted months. Registration does not imply every value passed QC.
+
+```sh
+grits --workspace study catalog list
+grits --workspace study query --lon 113.971149 --lat 22.527422 --start 2025-11-14 --end 2025-11-15 --variables ntl.a2 s3.lst era5.t2m --coverage
+```
+
+For all seven sources, use whole UTC months and select one S1 track. The four [point products](#point-cube) use `build_point_cube` and remain tied to the exact coordinate. S5P has a separate inventory workflow.
+
+```sh
+grits --workspace study query --lon 113.971149 --lat 22.527422 --start 2025-11-01 --end 2025-12-01 --variables s1.vv s1.vh s2.ndvi hls.ndvi landsat.red landsat.ndvi ntl.a2 s3.lst era5.t2m --tile 49QHE --track 49QHE_ASCENDING_TK11 --online --build
+```
+
+**Finish an existing download without network access.** Run `grits --workspace study catalog build JOB_ID` or `db.build(job_id)` on a completed Agent NTL or S3 download, or an ERA5 plan with verified local subsets or products. Keep the original inventory, raw files, provider receipts and matching software revision. An older NTL job must fit one calendar year. An incomplete transfer needs separate review. This command never starts or resumes a transfer.
+
+Work is retained in `.grits/requests/JOB_ID/`. NTL and S3 write `cube/` and ERA5 writes `data/`. `receipt.json` records the handoff. `registration.json` records verification and checksums. The index under `.grits/batches/` becomes visible only after verification. Repeating `catalog build` on a registered job checks its digest. Additional batches leave manual registrations in place. Do not register the same observations twice.
+
+In Python pass `build=True` to both `db.online_plan(...)` and `db.handoff(..., job_id=reviewed_id, max_mib=approved_limit)`. Use `db.timeseries(...)` after registration. Keep `point_cube=True` for a point-only preview. The two options are mutually exclusive.
 
 ## Point cube
 
@@ -209,7 +256,7 @@ February 2024 is the only common month. January has a rejected radar record and 
 * Use a product ID before the dot. Supply the exact WGS84 longitude, latitude and full width in metres. Matching uses the declared centre and width without any nearest-neighbour search.
 * Dates are ISO UTC labels. Include the start and exclude the end. An ID distinguishes records on the same date. Keep support and unit constant per variable at one point.
 * `valid` and `total` are integer counts. A blank value records a rejection after the producer's QC. Reported values must be finite with a positive valid count. The table retains the producer's threshold.
-* Each workspace stores local paths in `.grits/`, one per input kind. Keep this directory private. Register trusted, stable files. Use a new workspace for conflicting versions. Tables and case files are limited to 32 MiB each.
+* Each workspace stores local paths in `.grits/`, one manual registration per input kind alongside separate automatic batches. Keep this directory private. Register trusted, stable files. Use a new workspace for conflicting versions. Tables and case files are limited to 32 MiB each.
 
 Omit `--variables` for a point and date query across all registered variables. Supply the exact 90 m width for this table. Projected rasters default to the containing cell. S1 and S2 select a unique matching tile automatically. Ambiguous tiles or tracks produce `needs_selection` and choices. Specify `--tile` or `--track` and query again. A projected grid that misses part of the window gives `outside_grid`.
 
@@ -237,11 +284,12 @@ Check the variable names in `catalog list`. Omit `--variables` and its list to u
 | `s3` | S3-GRiTS LST v2 batch with `catalog.parquet` and `cube.zarr`. | `s3.lst` in K on the 0.01° target grid. Each pass carries phase, satellite and available uncertainty in K. The pass start determines selection. The point timestamp can differ. |
 | `era5` | ERA5-GRiTS root with `catalog.parquet` and its surface analysis stores inside the root. | Hourly `era5.t2m` and `era5.d2m` in K, `era5.u10` and `era5.v10` in m s⁻¹, `era5.sp` and `era5.msl` in Pa. |
 
-For more than one NTL or S3 batch use `--also` **during the initial registration**. These commands replace the two single-batch lines above. Python accepts `db.add("ntl", first, also=[second])`. The client rejects duplicate periods or passes, incompatible grids and mixtures of simulated and observed S3 batches.
+For multiple manual NTL, S3 or ERA5 batches use `--also` **during the initial registration**. Python accepts `db.add("ntl", first, also=[second])`. At a shared location the client rejects duplicate periods, passes or ERA5 hours, incompatible grids and mixtures of simulated and observed S3 batches.
 
 ```sh
 grits --workspace cubes catalog add ntl A2_2024 --also A2_2025 --also A3_2025
 grits --workspace cubes catalog add s3 PASS_BATCH_1 --also PASS_BATCH_2
+grits --workspace cubes catalog add era5 ERA5_2024 --also ERA5_2025
 ```
 
 ```python

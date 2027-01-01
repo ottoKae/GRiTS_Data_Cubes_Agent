@@ -1,6 +1,7 @@
 """Build fixed native commands and run one freshly reviewed job in a new directory."""
 
 import csv
+import hashlib
 import json
 import math
 import shutil
@@ -164,7 +165,7 @@ def prepare(job, point):
             "start": start,
             "end": end,
             "bbox": [a, b, a + 0.25, b + 0.25],
-            "segment_hours": 6,
+            "segment_hours": min(requested_hours, 744) if job.get("build") else 6,
             "workers": 1,
         }
         job.update(action="subset_plan", after_review=["download", *CONFIG])
@@ -236,6 +237,28 @@ def prepare(job, point):
             )
     else:
         raise ValueError("No supported handoff")
+    if job.get("build"):
+        if source == "era5":
+            job.pop("after_review")
+            job.update(
+                minimum_mib=2,
+                subset=files["config.yaml"],
+                runner="ERA5-GRiTS NCSS, one worker",
+                budget_scope="Product chunks across all subsets, with 1 MiB held in reserve",
+            )
+            commands = []
+        job.update(
+            action="build_native_cube",
+            point=point,
+            register=True,
+            max_mib_required=True,
+            format="Zarr v3 + Parquet",
+            support={
+                "ntl": "Black Marble 10 degree tile, native 15 arcsec cells",
+                "s3": "SLSTR native observations and 0.01 degree cells in a 1 degree grid",
+                "era5": "Hourly surface analyses on a native 0.25 degree subset",
+            }[source],
+        )
     job["provider_args"] = commands
     return files
 
@@ -275,13 +298,14 @@ def run(folder, job, rows, files, max_mib):
         from .point_cube import build
 
         return build(folder, job, rows, max_mib)
-    download = job["action"] == "download"
+    native = job["action"] == "build_native_cube"
+    download = native or job["action"] == "download"
     if download:
         if max_mib is None or max_mib < job["minimum_mib"]:
             raise ValueError(
                 f"Review the estimate. Download needs --max-mib of at least {job['minimum_mib']}"
             )
-        if shutil.disk_usage(folder).free < job["estimated_bytes"]:
+        if shutil.disk_usage(folder).free < (job["estimated_bytes"] or 0):
             raise ValueError("Insufficient free space for the selected files")
     elif max_mib is not None:
         raise ValueError("This job only prepares a native plan. Omit --max-mib.")
@@ -289,7 +313,11 @@ def run(folder, job, rows, files, max_mib):
     target = folder / "requests" / job["job_id"]
     if target.resolve() != target or target.exists():
         raise ValueError("Unsafe or already used job directory. Inspect the existing receipt first.")
-    executable = manager.executable(job["source"])
+    from . import batches
+
+    if native:
+        batches.preflight(target, job)
+    executable = manager.executable(job["source"]) if job["provider_args"] else None
     target.mkdir(parents=True, mode=0o700, exist_ok=False)
     receipt = dict(job, max_mib=max_mib)
     for name, data in {"review.json": receipt, **files}.items():
@@ -303,6 +331,8 @@ def run(folder, job, rows, files, max_mib):
         if download:
             limits = {"{bytes}": str(max_mib * 2**20), "{mib}": str(max_mib)}
             args = [limits.get(a, a) for a in args]
+            if native and job["source"] == "s3" and number == 2:
+                args[2] = str(batches.native_path(target / "raw"))
         with (target / f"step-{number}.log").open("xb") as log:
             completed = subprocess.run(
                 [executable, *args],
@@ -320,6 +350,23 @@ def run(folder, job, rows, files, max_mib):
         status="downloaded" if download else "prepared",
         directory=str(target.relative_to(folder.parent)),
     )
+    if download:
+        source = job["source"]
+        manifest = batches.MANIFEST[source]
+        result["manifest_sha256"] = hashlib.sha256((target / manifest).read_bytes()).hexdigest()
+        if source == "era5":
+            result.update(batches.worker(source, "download", [receipt, rows], target))
+        elif native:
+            field = "reserved_bytes" if source == "s3" else "transferred_bytes"
+            with (target / f"step-{len(job['provider_args'])}.log").open("rb") as log:
+                summary = b""
+                for line in log:
+                    if line.strip():
+                        summary = line
+            count = json.loads(summary)[field]
+            if type(count) is not int or not job["estimated_bytes"] <= count <= max_mib * 2**20:
+                raise ValueError("Provider transfer receipt disagrees with this job's limit")
+            result[field] = count
     with (target / "receipt.json").open("x", encoding="utf-8") as stream:
         json.dump(result, stream, indent=2)
-    return result
+    return batches.register(folder, job["job_id"]) if native else result

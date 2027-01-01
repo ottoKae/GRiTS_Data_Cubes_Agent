@@ -92,7 +92,7 @@ grits --workspace study query --lon 113.971149 --lat 22.527422 --start 2025-12-0
 
 ### 如何读计划
 
-`series` 给出本地证据，`searches` 列出检索时段、访问要求与工具版本，`jobs` 逐项报告在线结果。相同产品和时段合并检索，例如同一 Landsat 产品的红光和 NDVI。S1 和 HLS 按年拆分，避免把不同年份的月份交叉组合。 下表说明默认交接操作。仅查一个坐标时，可以改用[限额点位建库](#point-cube)。
+`series` 给出本地证据，`searches` 列出检索时段、访问要求与工具版本，`jobs` 逐项报告在线结果。相同产品和时段合并检索，例如同一 Landsat 产品的红光和 NDVI。S1 和 HLS 按年拆分，避免把不同年份的月份交叉组合。下表说明默认交接操作。需要自动建库时可选[七源建库与登记](#自动建库与登记)。
 
 | 工具 | 公开目录与大小口径 | 确认一次后执行的操作 |
 | --- | --- | --- |
@@ -112,7 +112,7 @@ grits --workspace study query --lon 113.971149 --lat 22.527422 --start 2025-12-0
 
 ### 逐项确认
 
-先检查 `source`、`revision`、日期、格网、`size_basis`、`action` 和可用的 `provider_args`，确认访问权限和费用。普通在线查询不会安装或运行独立工具。需要时[单独安装对应工具](#选择工具)。决定执行后，在同一个查询后追加 `--confirm JOB_ID`，填入已审阅任务的编号。若 `action=download`，还需用 `--max-mib` 指定本人接受的正整数上限，至少达到 `minimum_mib`。1 MiB 等于 1,048,576 字节。上限约束当前任务的产品传输，每个任务单独计量。
+先检查 `source`、`revision`、日期、格网、`size_basis`、`action` 和可用的 `provider_args`，确认访问权限和费用。普通在线查询可调用本地读取器核对库存，不会安装软件或下载产品。需要时[单独安装对应工具](#选择工具)。决定执行后，在同一个查询后追加 `--confirm JOB_ID`，填入已审阅任务的编号。若 `action=download`，还需用 `--max-mib` 指定本人接受的正整数上限，至少达到 `minimum_mib`。1 MiB 等于 1,048,576 字节。上限约束当前任务的产品传输，每个任务单独计量。
 
 以下命令替换两个占位符后**可能下载真实文件**。仅对上例中已核对的 NTL 或 S3 任务使用。
 
@@ -122,7 +122,7 @@ grits --workspace study query --lon 113.971149 --lat 22.527422 --start 2025-12-0
 
 默认的六类规划操作省略 `--max-mib`。`prepared` 表示原生规划或预检步骤完成。请先检查产物和 `after_review` 中的后续参数，再在任务目录中通过 `grits run ID -- ...` 手动调用对应工具。后续步骤不会自动执行。S5P 下载还要使用原生计划编号。
 
-Agent 会重新核对工作区、本地证据、参数、工具版本与当前文件清单。任务若有变化，需要重新确认。程序不会执行保存的 JSON。每项任务在 `.grits/requests/JOB_ID/` 下新建私有目录，保留审阅信息、步骤日志和成功回执。目录已存在时拒绝重复执行。中断后先核实已传输的文件和原工具的续传规则。NTL 和 S3 文件下载完成后仍需用原工具建库、质控，再显式登记。
+Agent 会重新核对工作区、本地证据、参数、工具版本与当前文件清单。任务若有变化，需要重新确认。程序不会执行保存的 JSON。每项任务在 `.grits/requests/JOB_ID/` 下新建私有目录，保留审阅信息、步骤日志和成功回执。目录已存在时拒绝重复执行。中断后先核实已传输的文件和原工具的续传规则。对已完成的夜光或 S3 下载，使用下节的离线建库命令。
 
 ```python
 from grits_agent import GRiTS
@@ -136,6 +136,53 @@ for job in plan["jobs"]:
 ```
 
 人工核对后，Python 调用方可在同一组参数上用 `db.handoff(..., job_id=reviewed_id, max_mib=approved_limit)` 确认一次限量下载。请勿将确认写入无人值守循环。[可选的 MCP 工具](AGENT.zh-CN.md#在线检索)仅返回计划。
+
+## 自动建库与登记
+
+用 `--online --build` 预览点位时序或格网归档，窗口宽度保持为 0。**坐标用于选择格网。** 格网批次可以覆盖选点以外的区域。Agent 保留各工具写出的 Zarr v3、Parquet 目录和来源记录。
+
+| 任务 | 空间与时间范围 | 登记前核验 |
+| --- | --- | --- |
+| 夜光 · `ntl.a1` 至 `ntl.a4` | Black Marble 原生 10° 瓦片，间距 15″。A1 和 A2 按日，A3 按月，A4 按年。合成产品请给出完整周期。 | 用 HDF5 逐帧复核，检查目录和时间标签。需 [Earthdata Login](https://urs.earthdata.nasa.gov/) 和本机 [netrc](https://urs.earthdata.nasa.gov/documentation/for_users/data_access/curl_and_wget) 认证。 |
+| 地表温度 · `s3.lst` | 与 1° 单元相交的每个 SLSTR NTC 产品取 5 个核心文件。保留原生观测和 0.01° 地表温度格网，单位 K。 | 匹配清单与校验值，再按过境复核。区分未覆盖与质控未通过。 |
+| ERA5 · `era5.` 后接 `t2m`、`d2m`、`u10`、`v10`、`sp` 或 `msl` | 从 NCAR GDEX NCSS 取 0.25° 原生格网子集，逐个 UTC 小时读取最近节点。 | 逐变量核对源文件、产物清单和小时轴。缺少小时则停止登记，已有记录中的非有限值保留为空。 |
+
+**1. 先预览一天。** 使用已初始化、支持硬链接的私有工作区。Windows 建议采用短路径，S3 含 `cube` 的批次路径最多 158 个 UTF-16 代码单元。预留原始文件、临时文件及成品的磁盘空间。
+
+```sh
+grits --workspace study query --lon 113.971149 --lat 22.527422 --start 2025-11-14 --end 2025-11-15 --variables ntl.a2 s3.lst era5.t2m --online --build
+```
+
+选择一个 `build_native_cube` 任务。夜光和 ERA5 在跨年时拆分。ERA5 单线程逐变量请求，每次最多一个月，每个成功的 NCSS 请求预留至少一分钟。`reference_bytes` 是全球月文件大小，子集传输量在下载前未知。只有源文件覆盖全部所需小时才会生成任务编号。
+
+**2. 按需安装工具。** 例如 `grits install era5 --apply` 会下载软件并安装到独立环境。夜光和 S3 的工具编号为 `ntl`、`s3`。基础客户端缺少可选读取依赖时，会复用相应工具环境。
+
+**3. 逐项确认。** 先核对权限、范围、磁盘、额度和费用，再替换 `JOB_ID` 和 `MIB`。**下面的命令会传输产品数据。** 保留预览时的全部参数。本地库存或线上清单变化后需要重新预览。
+
+```sh
+grits --workspace study query --lon 113.971149 --lat 22.527422 --start 2025-11-14 --end 2025-11-15 --variables ntl.a2 s3.lst era5.t2m --online --build --confirm JOB_ID --max-mib MIB
+```
+
+限额为不小于 `minimum_mib` 的整数。夜光报告传输字节数 `transferred_bytes`，S3 报告产品请求预留量 `reserved_bytes`。ERA5 的 `transferred_bytes` 统计本次任务累计写入的产品数据块，最低限额为 2 MiB，其中预留一个 1 MiB 数据块，因此可能提前停止。目录请求、登录、协议开销、磁盘用量和其他任务另计。
+
+**4. 离线读取。** 只有 `status=registered` 表示已核验并登记。可查询原坐标或覆盖范围内的其他格点。去掉 `--coverage` 看读数，换成 `--compare` 比较共同合格月份。即使登记成功，具体像元也可能未通过质控。
+
+```sh
+grits --workspace study catalog list
+grits --workspace study query --lon 113.971149 --lat 22.527422 --start 2025-11-14 --end 2025-11-15 --variables ntl.a2 s3.lst era5.t2m --coverage
+```
+
+七源联合规划请使用完整的 UTC 日历月，并选择一条 S1 轨道。四类[点位产品](#point-cube)对应 `build_point_cube`，仅在原坐标读取。S5P 保留独立的清单流程。
+
+```sh
+grits --workspace study query --lon 113.971149 --lat 22.527422 --start 2025-11-01 --end 2025-12-01 --variables s1.vv s1.vh s2.ndvi hls.ndvi landsat.red landsat.ndvi ntl.a2 s3.lst era5.t2m --tile 49QHE --track 49QHE_ASCENDING_TK11 --online --build
+```
+
+**从已有下载离线建库。** 对已完成下载的 Agent 夜光或 S3 任务，以及已有可核验本地子集或成品的 ERA5 计划，执行 `grits --workspace study catalog build JOB_ID` 或 `db.build(job_id)`。保留原清单、原始文件、工具回执和对应的软件版本。旧夜光任务须在同一个日历年内。此命令不会下载或续传，文件不全时请另行核对。
+
+每项任务保存在 `.grits/requests/JOB_ID/`。夜光和 S3 写入 `cube/`，ERA5 写入 `data/`。`receipt.json` 记录交接结果，`registration.json` 记录核验结果及摘要。通过核验才会写入 `.grits/batches/` 索引。对已登记任务重复运行 `catalog build` 会复查摘要。新增批次保留手工登记，请勿重复登记相同观测。
+
+Python 中给 `db.online_plan(...)` 和 `db.handoff(..., job_id=reviewed_id, max_mib=approved_limit)` 都传入 `build=True`。登记后调用 `db.timeseries(...)`。仅预览点位产品时可继续用 `point_cube=True`，两个选项互斥。
 
 <a id="point-cube"></a>
 
@@ -211,7 +258,7 @@ grits --workspace study query --lon 5 --lat -2 --window-m 90 --start 2024-01-01 
 * 变量名以工具 ID 和点号开头。经度、纬度使用 WGS84，方形窗口用米表示完整边长。按表中声明的中心和宽度精确匹配，不搜索邻近地点。
 * 日期使用 ISO 格式的 UTC 标签，含起点，不含终点。同日记录用 ID 区分。同地同变量的单位和观测尺度必须一致。
 * `valid`、`total` 为整数计数。空值记录表示来源已判为不合格。报告数值时要求值有限且有效数量大于零。表格保留原生产端的质控阈值。
-* 每个工作区的 `.grits/` 保存本地路径，每类输入一条登记。请保持该目录私有，仅登记可信且稳定的输入。多个版本或同名变量有冲突时另建工作区。每个表格或案例文件不超过 32 MiB。
+* 每个工作区的 `.grits/` 保存本地路径，每类输入可有一条手工登记，并可追加独立的自动登记批次。请保持该目录私有，仅登记可信且稳定的输入。多个版本或同名变量有冲突时另建工作区。每个表格或案例文件不超过 32 MiB。
 
 如只给坐标和日期，可省略 `--variables`。程序会尝试当前已登记的所有可查询变量。对上表还需传入精确的窗口宽度 90 米。原生投影栅格默认取包含点的单格。S1、S2 只在空间匹配唯一时自动选瓦片。多瓦片或多轨道时返回 `needs_selection` 和候选项，传入 `--tile` 或 `--track` 后重新查询。`outside_grid` 表示所选投影格网未覆盖完整窗口。
 
@@ -239,11 +286,12 @@ grits --workspace cubes query --lon 113.971149 --lat 22.527422 --start 2025-12-0
 | `s3` | S3-GRiTS LST v2 批次，含 `catalog.parquet` 和 `cube.zarr`。 | `s3.lst` 为 0.01° 目标格元上的地表温度，单位 K。按过境开始时间筛选，保留昼夜、卫星及可用的不确定度（K）。像元采样时刻可能与过境开始时间不同。 |
 | `era5` | ERA5-GRiTS 根目录，需含 `catalog.parquet` 和位于该根目录内的地表分析数据。 | `era5.t2m` 气温、`era5.d2m` 露点温度（K），`era5.u10`、`era5.v10` 风速分量（m s⁻¹），`era5.sp` 地面气压、`era5.msl` 海平面气压（Pa），均为逐小时分析值。 |
 
-夜光或 S3 分批建库时，用下面两行替换上面的对应命令，**首次登记时**用 `--also` 逐一列出批次。Python 可用 `db.add("ntl", first, also=[second])`。遇到同产品重复周期、重复过境、格网不兼容或 S3 实测与模拟批次混用，程序会停止并提示检查。
+手工登记多个夜光、S3 或 ERA5 批次时，在**首次登记**用 `--also` 列出其他批次。Python 可用 `db.add("ntl", first, also=[second])`。同一位置的周期、过境或 ERA5 小时重复，格网不兼容或 S3 实测与模拟批次混用时，程序会提示检查。
 
 ```sh
 grits --workspace cubes catalog add ntl A2_2024 --also A2_2025 --also A3_2025
 grits --workspace cubes catalog add s3 PASS_BATCH_1 --also PASS_BATCH_2
+grits --workspace cubes catalog add era5 ERA5_2024 --also ERA5_2025
 ```
 
 ```python

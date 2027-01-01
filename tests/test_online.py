@@ -403,6 +403,16 @@ def test_era5_file_is_a_reference_and_windows_are_hourly(db, monkeypatch):
     assert data["start"] == START + "T00:00:00Z" and data["end"] == "2025-12-02T00:00:00Z"
     assert data["bbox"] == [113.75, 22.5, 114.0, 22.75]
     assert job["provider_args"] == [["plan", "--config", "config.yaml"]]
+    args = POINT, START, "2025-12-02", ["era5.t2m"]
+    (native,) = db.online_plan(*args, build=True)["jobs"]
+    assert native["estimated_bytes"] is None and native["reference_bytes"] == 1000000
+    assert native["subset"]["bbox"] == data["bbox"] and native["subset"]["workers"] == 1
+    assert native["job_id"] != job["job_id"] and native["minimum_mib"] == 2
+    assert native["register"] and not native["provider_args"]
+    with pytest.raises(ValueError, match="at least 2"):
+        db.handoff(*args, build=True, job_id=native["job_id"], max_mib=1)
+    (partial,) = db.online_plan(POINT, "2025-11-30", END, ["era5.t2m"], build=True)["jobs"]
+    assert partial["next"] == "review_source_coverage" and "job_id" not in partial
 
 
 def test_proxy_never_becomes_l3_availability_or_charge(db, monkeypatch):
@@ -558,3 +568,98 @@ def test_era5_overlap_is_unknown_instead_of_double_counted(db, monkeypatch):
     (job,) = db.online_plan(POINT, START, "2025-12-02", ["era5.t2m"])["jobs"]
     assert job["status"] == "incomplete" and job["reason"] == "overlapping_intervals"
     assert "job_id" not in job
+
+
+def test_native_confirmation_binds_mode_catalogue_and_limit(db, monkeypatch, tmp_path, capsys):
+    cmr(monkeypatch, granule(size=2**20 + 1))
+    (old,) = db.online_plan(*NIGHT)["jobs"]
+    (job,) = db.online_plan(*NIGHT, build=True)["jobs"]
+    assert job["action"] == "build_native_cube" and job["register"] and job["minimum_mib"] == 2
+    assert job["point"] == POINT and job["job_id"] != old["job_id"]
+    assert old["action"] == "download" and "register" not in old
+    for review, mode in ((job, False), (old, True)):
+        with pytest.raises(ValueError, match="matching current job"):
+            db.handoff(*NIGHT, build=mode, job_id=review["job_id"], max_mib=2)
+    for cap in (None, 0, 1, True):
+        with pytest.raises(ValueError, match="max-mib"):
+            db.handoff(*NIGHT, build=True, job_id=job["job_id"], max_mib=cap)
+    args = [
+        "--workspace",
+        str(tmp_path),
+        "query",
+        "--lon",
+        str(POINT["lon"]),
+        "--lat",
+        str(POINT["lat"]),
+        "--start",
+        START,
+        "--end",
+        END,
+        "--variables",
+        "ntl.a2",
+        "--build",
+    ]
+    with pytest.raises(SystemExit, match="--online"):
+        cli.main(args)
+    cli.main([*args, "--online"])
+    assert json.loads(capsys.readouterr().out)["jobs"] == [job]
+    cmr(monkeypatch, granule(size=2**20 + 2))
+    with pytest.raises(ValueError, match="matching current job"):
+        db.handoff(*NIGHT, build=True, job_id=job["job_id"], max_mib=2)
+    assert not (tmp_path / ".grits/requests").exists()
+
+
+def test_native_and_point_builds_share_one_preview(db, monkeypatch):
+    from test_point_cube import s2_item
+
+    item = s2_item()
+
+    def pages(url, params, **options):
+        if url == cat.CMR:
+            return [granule()]
+        if url == cat.PC:
+            return [slstr()]
+        assert url == cat.EARTH_SEARCH
+        return [item]
+
+    monkeypatch.setattr(cat, "_pages", pages)
+    keys = ["s2.ndvi", "ntl.a2", "s3.lst"]
+    plan = db.online_plan(POINT, "2025-11-01", END, keys, build=True)
+    assert not plan["download_started"]
+    jobs = {j["source"]: j for j in plan["jobs"]}
+    assert jobs["s2"]["action"] == "build_point_cube"
+    assert jobs["ntl"]["action"] == jobs["s3"]["action"] == "build_native_cube"
+    assert all(j["register"] and j["max_mib_required"] for j in jobs.values())
+
+
+def test_build_scope_and_annual_batches(db, monkeypatch):
+    for key, options in [
+        ("ntl.a2", {"point_cube": True, "build": True}),
+        ("s5p.no2", {"build": True}),
+        ("s3.lst", {"build": 1}),
+    ]:
+        with pytest.raises(ValueError):
+            db.online_plan(POINT, START, END, [key], **options)
+    cmr(monkeypatch)
+    jobs = db.online_plan(POINT, START, "2026-01-02", ["ntl.a2"], build=True)["jobs"]
+    assert [(j["start"], j["end_exclusive"]) for j in jobs] == [(START, END), (END, "2026-01-02")]
+    assert all(j["status"] == "no_matches" and "job_id" not in j for j in jobs)
+
+
+@pytest.mark.parametrize("job_id", ["", None, "../outside", "a" * 25, "0" * 23 + "/", "F" * 24])
+def test_offline_build_never_accepts_an_arbitrary_path(db, job_id):
+    with pytest.raises(ValueError, match="job_id"):
+        db.build(job_id)
+
+
+def test_era5_year_split_preserves_hour_bounds():
+    search = {
+        "source": "era5",
+        "windows": [{"start": "2025-12-31T23:00:00Z", "end_exclusive": "2026-01-01T02:00:00Z"}],
+    }
+    assert list(online._windows(search, build=True)) == [
+        ("2025-12-31T23:00:00Z", "2026-01-01T00:00:00Z"),
+        ("2026-01-01T00:00:00Z", "2026-01-01T02:00:00Z"),
+    ]
+    search["windows"][0]["end_exclusive"] = "2026-01-01T00:00:00Z"
+    assert list(online._windows(search, build=True)) == [("2025-12-31T23:00:00Z", "2026-01-01T00:00:00Z")]

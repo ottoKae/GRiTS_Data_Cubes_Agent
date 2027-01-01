@@ -301,14 +301,16 @@ def query(roots, aoi, start, end, requested, *, tile, track, root_map):
                 from .landsat import read_landsat
 
                 results.update(read_landsat(roots[kind], aoi, start, end, requested, tile))
-            elif kind in ("ntl", "s3"):
+            elif kind in ("ntl", "s3", "era5"):
                 from .geographic import read_batches
 
-                results.update(read_batches(kind, roots[kind], aoi, start, end, requested))
-            elif kind == "era5":
-                from .geographic import read_era5
+                try:
+                    results.update(read_batches(kind, roots[kind], aoi, start, end, requested))
+                except ImportError:
+                    from .batches import worker
 
-                results.update(read_era5(roots[kind], aoi, start, end, requested))
+                    args = [list(map(str, roots[kind])), aoi, start, end, sorted(requested)]
+                    results.update(worker(kind, "read", args))
         except OutsideGrid:
             for key in requested:
                 if key.startswith(kind + "."):
