@@ -18,7 +18,7 @@
 
 🛰️ **找工具**　从 12 个独立维护的项目中选择产品，在同一条命令行里按需安装。<br>
 📦 **查时序**　先用随包附带的深圳湾月历验证覆盖，再按坐标和日期读取自己的本地数据立方体。<br>
-🔎 **规划下载**　先核对本地缺口，按需查询在线目录。查看数据量后，逐项确认交给哪个工具执行。
+🔎 **按点建库**　先查本地缺口，再查线上目录。为 S1、S2、HLS 或 Landsat 逐项设置下载上限，验收通过后自动登记。
 
 ## 深圳湾多源时间序列
 
@@ -55,6 +55,8 @@ flowchart TD
     F --> D["本地空时段"]
     D -. "按需联网" .-> O["目录查询与数据量估算"]
     O -. "逐项确认" .-> R
+    O -. "确认点位与限额" .-> C["原生像元与质量层"]
+    C -->|"核验并登记 Zarr"| L
     F --> V["按源返回时序"]
     V --> M["比较共同合格的 UTC 月份"]
     F ---|"读取"| L
@@ -63,7 +65,7 @@ flowchart TD
     classDef build fill:#eaf2fc,stroke:#426ba6,color:#172f56
     class G,O hub
     class Q,F,V,M,D read
-    class P,R,L build
+    class P,R,L,C build
 ```
 
 **统一入口，独立发版。** 每个数据源在自己的仓库维护和建库。Agent 通过[版本清单](src/grits_agent/versions.json)选用已验证的提交，直接读取登记的本地归档。实线表示读取和规划，虚线表示需要用户另行执行的操作。MCP 可以展示计划，用户在命令行或 Python 中确认执行。
@@ -72,7 +74,8 @@ flowchart TD
 | --- | --- |
 | 管理工具 | 12 个工具、7 组任务组合，各用独立环境。运行 `grits update` [预览更新](docs/USAGE.zh-CN.md#更新已安装的工具) |
 | 检查缺口 | 对 19 个变量[核对本地库存](docs/USAGE.zh-CN.md#规划待检索时段)，按需[在线检索空时段](docs/USAGE.zh-CN.md#在线检索) |
-| 确认执行 | NTL、S3 可按上限下载。另 6 类工具可生成原生计划、清单或执行预检 |
+| 建立点位时序 | [S1、S2、HLS、Landsat](docs/USAGE.zh-CN.md#point-cube) 按各自原生格网取值。逐项确认限额，质控后写入本地 Zarr v3，自动登记并复查 |
+| 交给独立工具 | NTL、S3 可按上限下载文件。其余 6 类工具可生成原生计划、清单或执行预检 |
 | 复算深圳湾案例 | S2 和 HLS 各 108 个月的合格标记，无需账户、影像和 AI 模型 |
 | 直接读取 8 类归档 | S1 的 VV/VH、配对 SCL 的 S2 NDVI、HLS NDVI、S5P OFFL 对流层 NO₂、Landsat 红光与 NDVI、夜光 A1–A4 辐亮度、S3 地表温度、ERA5 逐小时近地面变量 |
 | 接入其他时序 | 登记一份[小型表格](docs/USAGE.zh-CN.md#接入表格)，声明单位、空间范围、有效数量和日期 |
@@ -183,7 +186,15 @@ grits init study
 grits --workspace study query --lon 113.971149 --lat 22.527422 --start 2025-12-01 --end 2026-01-01 --variables ntl.a2 s3.lst --online
 ```
 
-逐项检查覆盖范围和大小。无法确定的传输量保留为 `null`。[如何确认任务、设置上限和交给独立工具执行](docs/USAGE.zh-CN.md#在线检索)
+逐项检查覆盖范围和大小。无法确定的传输量保留为 `null`。[查看独立工具的交接方式](docs/USAGE.zh-CN.md#在线检索)
+
+**从一个坐标开始建库。** 下面只预览深圳湾一个点的 4 类任务。S1、HLS 按月，S2、Landsat 按景。读取科学波段和质量层会共用该任务的上限。
+
+```sh
+grits --workspace study query --lon 113.971149 --lat 22.527422 --start 2025-11-01 --end 2025-12-01 --variables s1.vv s1.vh s2.ndvi hls.ndvi landsat.red landsat.ndvi --tile 49QHE --track 49QHE_ASCENDING_TK11 --online --point-cube
+```
+
+按[点位建库指南](docs/USAGE.zh-CN.md#point-cube)确认单项任务。返回 `registered` 后，用相同坐标离线查询。`--compare` 只比较共同合格的月份，保留每个来源的格网、单位与空值。
 
 ## AI Agent
 

@@ -56,7 +56,7 @@ async def exercise(cwd, *, workspace, online):
         point = {"lon": 2.0, "lat": 1.0, "start": "2025-01-01", "end": "2025-02-01", "variables": ["s1.vv"]}
         if online:
             # Registered tables are local-only. The MCP round trip never needs public connectivity.
-            result = await call("online_plan", **point)
+            result = await call("online_plan", **point, point_cube=True)
             assert not result["remote_checked"] and not result["jobs"]
             assert result["mode"] == "online_plan" and result["confirmation_required"]
             assert "sensitive-id" not in json.dumps(result)

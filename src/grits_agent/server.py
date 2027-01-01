@@ -150,12 +150,21 @@ def build_server(client: GRiTS, *, online=False):
                 variables: list[str],
                 tile: str | None = None,
                 track: str | None = None,
+                point_cube: bool = False,
             ) -> dict[str, Any]:
                 """After consent, check local bins then disclose point or grid, dates and products to public catalogues.
                 Use UTC [start, end), explicit keys, no window. Report incomplete and reference-only results.
+                Use point_cube only to preview bounded S1/S2/HLS/Landsat point builds and registration.
                 No credentials, downloads, installation, confirmation or provider execution. Review in the CLI."""
                 return _local_result(
-                    client.online_plan, client.point(lon, lat), start, end, variables, tile=tile, track=track
+                    client.online_plan,
+                    client.point(lon, lat),
+                    start,
+                    end,
+                    variables,
+                    tile=tile,
+                    track=track,
+                    point_cube=point_cube,
                 )
 
     return server

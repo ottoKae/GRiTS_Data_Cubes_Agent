@@ -8,8 +8,7 @@ from datetime import UTC, datetime
 from . import catalogues as cat
 from .acquisition import PRODUCTS, _bounds, _empty_ranges, _slot
 
-# Products have different spatial support. Only two tools can enforce a transfer limit
-# on exactly the previously enumerated files.
+# The catalogue may report an entire granule even when the point worker reads only blocks.
 SCOPE = {
     "ntl": ("NASA CMR", "native_10_degree_tile", "HDF5 files"),
     "s3": ("Planetary Computer", "intersects_1_degree_cell", "five SLSTR core files per NTC product"),
@@ -49,11 +48,13 @@ def _records(job, point, cache):
     elif source in ("s1", "hls", "ntl"):
         names = {"s1": ["OPERA_L2_RTC-S1_V1"], "hls": ["HLSL30", "HLSS30"]}.get(source, [job["product"]])
         for name in names:
-            yield from cat._nasa(name, *args, tile, job.get("track"))
+            yield from cat._nasa(name, *args, tile, job.get("track"), point_cube=job.get("point_cube", False))
     else:
         landsat = "landsat-c2-l1" if "MSS" in job["product"] else "landsat-c2-l2"
         collection = {"s2": cat.S2_COLLECTION, "s3": cat.S3_COLLECTION}.get(source, landsat)
-        yield from cat._stac(collection, *args, tile)
+        yield from cat._stac(
+            collection, *args, tile, point_variables=job["variables"] if job.get("point_cube") else ()
+        )
 
 
 def _windows(search):
@@ -159,9 +160,20 @@ def _key(folder, plan, job, rows, files):
     return hashlib.sha256(json.dumps(payload, sort_keys=True, allow_nan=False).encode()).hexdigest()[:24]
 
 
-def lookup(plan, folder, job_id, max_mib):
+def lookup(plan, folder, job_id, max_mib, *, point_cube=False):
+    from . import point_assets
     from .handoff import prepare, run
 
+    if type(point_cube) is not bool or (
+        point_cube and any(key.split(".")[0] not in point_assets.HOSTS for key in plan["series"])
+    ):
+        raise ValueError("Point cubes support only S1, S2, HLS and Landsat")
+    if (
+        point_cube
+        and any(key.startswith(("s1.", "hls.")) for key in plan["series"])
+        and not (plan["start"].endswith("-01") and plan["end_exclusive"].endswith("-01"))
+    ):
+        raise ValueError("S1 and HLS point cubes require whole UTC months")
     jobs, cache, matched = [], {}, None
     for search in plan["searches"]:
         for start, end in _windows(search):
@@ -170,6 +182,8 @@ def lookup(plan, folder, job_id, max_mib):
             jobs.append(_job(plan, search, start, end))
 
     for job in jobs:
+        if point_cube:
+            job["point_cube"] = True
         try:
             rows = _collect(job, plan["aoi"], cache)
         except (ValueError, LookupError, TypeError, OSError, OverflowError, AttributeError) as exc:
@@ -179,6 +193,8 @@ def lookup(plan, folder, job_id, max_mib):
         _summarize(job, rows)
         if job["status"] == "no_matches":
             continue
+        if point_cube:
+            point_assets.describe(job, rows)
         files = prepare(job, plan["aoi"])
         if files is None:
             continue

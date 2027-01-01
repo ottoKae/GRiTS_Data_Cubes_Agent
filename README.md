@@ -18,7 +18,7 @@
 
 🛰️ **Find a product.** Search 12 independently maintained tools. Install just the ones you need from one command line.<br>
 📦 **Read a time series.** Start with the published Shenzhen Bay calendar or point GRiTS at your own local cubes.<br>
-🔎 **Plan a download.** Check local gaps first. Opt in to a public catalogue search and review data volume before handing a job to one tool.
+🔎 **Build a point cube.** Check local gaps and online coverage. Set a transfer limit for each S1, S2, HLS or Landsat job. The Agent registers the cube after validation.
 
 ## Shenzhen Bay time series
 
@@ -55,6 +55,8 @@ flowchart TD
     F --> D["Empty time bins"]
     D -. "Opt in" .-> O["Catalogues and sizes"]
     O -. "Confirm one job" .-> R
+    O -. "Approve point and limit" .-> C["Native cells and QA"]
+    C -->|"Validate and register Zarr"| L
     F --> V["Series by source"]
     V --> M["Shared UTC months"]
     F ---|"Read"| L
@@ -63,7 +65,7 @@ flowchart TD
     classDef build fill:#eaf2fc,stroke:#426ba6,color:#172f56
     class G,O hub
     class Q,F,V,M,D read
-    class P,R,L build
+    class P,R,L,C build
 ```
 
 **One client, independent releases.** Each tool builds its own cubes and keeps its own repository. The Agent selects [tested commits](src/grits_agent/versions.json) and reads registered archives in place. Solid lines show local reads and planning. Dashed lines require a separate user action. MCP can report a plan. Approval stays with the person running the CLI or Python client.
@@ -72,7 +74,8 @@ flowchart TD
 | --- | --- |
 | Manage tools | 12 tools, seven task profiles and separate environments. [Preview updates](docs/USAGE.md#update-installed-tools) with `grits update` |
 | Find gaps | [Check local coverage](docs/USAGE.md#plan-a-search) for 19 variables, then [search public catalogues](docs/USAGE.md#online) for empty bins |
-| Review a job | Approve a capped NTL or S3 download, or ask one of the six other tools to prepare a plan, check a config or run an inventory |
+| Build a point series | [Sample S1, S2, HLS or Landsat](docs/USAGE.md#point-cube) on native grids within a limit per job. The Agent runs QC, verifies Zarr v3 and registers it locally |
+| Use the provider workflow | Authorize bounded NTL or S3 file downloads. Six other tools can generate a plan, prepare an inventory or run a preflight |
 | Check the published example | 108 monthly S2 and HLS flags per source. No account, imagery or AI model required |
 | Read eight native archives | S1 VV/VH, S2 NDVI with SCL, HLS NDVI, S5P OFFL NO₂, Landsat red and NDVI, Black Marble A1–A4 radiance, S3 land surface temperature and ERA5 hourly surface fields |
 | Bring other series | Register a [small table](docs/USAGE.md#bring-a-table) with explicit units, spatial support, validity counts and dates |
@@ -183,7 +186,15 @@ grits init study
 grits --workspace study query --lon 113.971149 --lat 22.527422 --start 2025-12-01 --end 2026-01-01 --variables ntl.a2 s3.lst --online
 ```
 
-Review each job's scope and size. Unknown transfer sizes remain `null`. [How confirmation, budgets and separate provider steps work](docs/USAGE.md#online)
+Review the scope of each job. Unknown transfer sizes remain `null`. [See the provider handoff options](docs/USAGE.md#online).
+
+**Start with one coordinate.** Preview four sources at a Shenzhen Bay point. S1 and HLS produce monthly labels. S2 and Landsat retain scene times. Science and QA blocks share each job’s limit.
+
+```sh
+grits --workspace study query --lon 113.971149 --lat 22.527422 --start 2025-11-01 --end 2025-12-01 --variables s1.vv s1.vh s2.ndvi hls.ndvi landsat.red landsat.ndvi --tile 49QHE --track 49QHE_ASCENDING_TK11 --online --point-cube
+```
+
+Follow the [point cube guide](docs/USAGE.md#point-cube) to approve one job. Once it returns `registered`, query the same coordinate offline. Use `--compare` to find shared months while keeping grids, units and gaps separate.
 
 ## AI Agent
 

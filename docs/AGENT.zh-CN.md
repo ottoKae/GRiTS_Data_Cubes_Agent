@@ -68,6 +68,8 @@ codex mcp add grits-online -- /absolute/path/to/python -I -B -m grits_agent --wo
 
 调用 `online_plan`，指定 `variables=["ntl.a2","s3.lst"]`、`start="2025-12-01"` 和 `end="2026-01-01"`。工具先核对本地记录。分开报告传输量未知、仅供参考和查询不完整的情况，说明每个工具实际能执行哪一步。任务编号不代表授权。MCP 无法确认任务、安装软件或下载数据。由用户在[命令行或 Python](USAGE.zh-CN.md#在线检索)中核对并确认。如果未提供此工具，请保留离线规划结果。
 
+若用户只需要一个点，可用 `point_cube=true` 预览 [S1、S2、HLS 或 Landsat 点位建库](USAGE.zh-CN.md#point-cube)。例如，要求“核对深圳湾这个点 2025 年 11 月的 VV、VH 和 HLS NDVI，按轨道列出候选和认证要求，先不要下载”。说明 `reference_bytes` 的含义，传输量未知时保留 `null`。请用户自行确认单项限额。登记成功后，用相同坐标、`window_m=0` 运行 `query_series`，逐源说明合格记录、缺口和共同月份。
+
 ## 断开服务
 
 移除服务时按名称执行 `codex mcp remove grits`、`codex mcp remove grits-local` 或 `codex mcp remove grits-online`。这一步不改变数据立方体和 Python 环境。

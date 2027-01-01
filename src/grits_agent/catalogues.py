@@ -126,7 +126,9 @@ def _tile(lon, lat):
     return f"h{math.floor((180 + lon) / 10):02d}v{math.floor((90 - lat) / 10):02d}"
 
 
-def _nasa(name, lon, lat, start, end, tile, track):
+def _nasa(name, lon, lat, start, end, tile, track, *, point_cube=False):
+    from .point_assets import nasa
+
     params = {
         "short_name": name,
         "version": "2" if name in NIGHT else "2.0" if name.startswith("HLS") else "1",
@@ -163,12 +165,13 @@ def _nasa(name, lon, lat, start, end, tile, track):
             if not found:
                 raise Incomplete("unexpected_granule")
             if not tile or found[1] == tile:
-                yield {
+                row = {
                     "id": identity,
                     "date": day,
                     "tile": found[1],
                     "bytes": _size(sum(_size(f["SizeInBytes"]) for f in files)),
                 }
+                yield nasa(row, item, files) if point_cube else row
         else:
             attrs = {a["Name"]: a["Values"] for a in item["AdditionalAttributes"]}
             direction = attrs["ASCENDING_DESCENDING"][0]
@@ -180,15 +183,18 @@ def _nasa(name, lon, lat, start, end, tile, track):
                 continue
             sizes = {f["Name"].rsplit("_", 1)[-1]: f.get("SizeInBytes") for f in files}
             if {"VV.tif", "VH.tif"} <= sizes.keys():
-                yield {
+                row = {
                     "id": item["GranuleUR"],
                     "date": day,
                     "track": orbit,
                     "bytes": _size(sizes["VV.tif"]) + _size(sizes["VH.tif"]),
                 }
+                yield nasa(row, item, files) if point_cube else row
 
 
-def _stac(collection, lon, lat, start, end, tile):
+def _stac(collection, lon, lat, start, end, tile, *, point_variables=()):
+    from .point_assets import stac
+
     west, south = math.floor(lon), math.floor(lat)
     grid = collection == S3_COLLECTION
     bbox = [west, south, west + 1, south + 1] if grid else [lon, lat, lon, lat]
@@ -249,19 +255,31 @@ def _stac(collection, lon, lat, start, end, tile):
             code = props["grid:code"].removeprefix("MGRS-")
             if not re.fullmatch(MGRS, code):
                 raise Incomplete("invalid_tile")
-            if (tile and code != tile) or not {"red", "nir", "scl"} <= assets.keys():
+            if tile and code != tile:
+                continue
+            if not {"red", "nir", "scl"} <= assets.keys():
+                if point_variables:
+                    raise Incomplete("missing_point_asset")
                 continue
             sizes = [assets[key].get("file:size") for key in ("red", "nir", "scl")]
-            yield dict(row, tile=code, bytes=None if None in sizes else sum(map(_size, sizes)))
+            row.update(tile=code, bytes=None if None in sizes else sum(map(_size, sizes)))
+            yield stac(row, item, point_variables) if point_variables else row
         else:
             mss = collection == "landsat-c2-l1"
             if mss != ("mss" in props["instruments"]):
                 continue
-            if not {"red", "qa_pixel", "qa_radsat"} <= assets.keys() or (not mss and "nir08" not in assets):
+            require_nir = not mss and (not point_variables or "landsat.ndvi" in point_variables)
+            if not {"red", "qa_pixel", "qa_radsat"} <= assets.keys() or (
+                require_nir and "nir08" not in assets
+            ):
+                if point_variables:
+                    raise Incomplete("missing_point_asset")
                 continue
             rows, cols = props["proj:shape"]
             # Uncompressed reference planes only. PC COG range transfer depends on the tile and compression.
-            yield dict(row, bytes=None, reference_bytes=_size(rows) * _size(cols) * (5 if mss else 8))
+            per_pixel = 5 if mss else 8 if require_nir else 6
+            row.update(bytes=None, reference_bytes=_size(rows) * _size(cols) * per_pixel)
+            yield stac(row, item, point_variables) if point_variables else row
     yield from (r for _, r in selected.values())
 
 

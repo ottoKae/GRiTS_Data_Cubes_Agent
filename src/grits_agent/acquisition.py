@@ -125,7 +125,7 @@ def build(result, registrations, table, tile, track, *, online=False):
             raise ValueError(f"Unknown native key {key}. Use catalog list for plannable variables.")
         product, unit, expected_unit = PRODUCTS[key]
         group["expected_unit"] = expected_unit
-        group["registered"] = source in registrations
+        group["registered"] = source in registrations or bool(group.get("point_cubes"))
         outside = group["status"] == "outside_grid"
         if outside and not (online and source in ("ntl", "s3", "era5", "s5p")):
             group["next"] = "check_grid"

@@ -22,8 +22,10 @@ class OutsideGrid(ValueError):
 def _window(grid, aoi):
     from affine import Affine
     from rasterio.crs import CRS
-    from rasterio.transform import array_bounds, rowcol
+    from rasterio.transform import rowcol
     from rasterio.warp import transform
+    from rasterio.windows import Window
+    from rasterio.windows import bounds as window_bounds
 
     crs = CRS.from_user_input(grid.crs)
     tf = Affine(*grid.transform)
@@ -45,7 +47,7 @@ def _window(grid, aoi):
     r, c = int(r) - n // 2, int(c) - n // 2
     if r < 0 or c < 0 or c + n > grid.width or r + n > grid.height:
         raise OutsideGrid("Window is outside this tile or crosses its edge")
-    bounds = array_bounds(n, n, tf * Affine.translation(c, r))
+    bounds = window_bounds(Window(c, r, n, n), tf)
     return {"crs": crs.to_string(), "bounds": list(bounds), "row": r, "col": c, "size": n, "pixel_m": tf.a}
 
 

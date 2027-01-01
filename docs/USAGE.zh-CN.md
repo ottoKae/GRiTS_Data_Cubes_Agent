@@ -92,7 +92,7 @@ grits --workspace study query --lon 113.971149 --lat 22.527422 --start 2025-12-0
 
 ### 如何读计划
 
-`series` 给出本地证据，`searches` 列出检索时段、访问要求与工具版本，`jobs` 逐项报告在线结果。相同产品和时段合并检索，例如同一 Landsat 产品的红光和 NDVI。S1 和 HLS 按年拆分，避免把不同年份的月份交叉组合。
+`series` 给出本地证据，`searches` 列出检索时段、访问要求与工具版本，`jobs` 逐项报告在线结果。相同产品和时段合并检索，例如同一 Landsat 产品的红光和 NDVI。S1 和 HLS 按年拆分，避免把不同年份的月份交叉组合。 下表说明默认交接操作。仅查一个坐标时，可以改用[限额点位建库](#point-cube)。
 
 | 工具 | 公开目录与大小口径 | 确认一次后执行的操作 |
 | --- | --- | --- |
@@ -108,11 +108,11 @@ grits --workspace study query --lon 113.971149 --lat 22.527422 --start 2025-12-0
 * `candidates` 是目录条目数，`distinct_dates` 按条目起始日期去重。ERA5 请看各变量的 `candidate_hours`。文件仅覆盖部分请求时，请缩短时段或减少变量。目录命中不能保证像元通过质控。`no_matches` 只表示本次时段和筛选条件下未找到匹配项。`incomplete` 表示查询不完整，不给数量或确认编号。一次最多查询 64 个时段，每次分页检索最多取 64 页，超出时请缩短日期范围。
 * 卫星产品的 `candidate_bins` 和 `unmatched_bins` 沿用本地的时间单位。`unmatched_windows` 列出前 12 段没有目录候选的时段，`additional_windows` 给出其余段数。S5P 的 L2 过境记录不能用来判定 L3 缺口。
 * `known_bytes` 只合计有大小信息的目标文件。总量未知或未发起查询时，`estimated_bytes` 为 `null`。单列的 `reference_bytes` 不计入传输量。估算不含协议开销、重试、建库空间和费用。`estimated_cost` 保留为空。
-* 瓦片重叠时，`tile_options` 分别列出候选数量和字节数。选定瓦片后才给出对应的总量估算，例如加上 `--tile 49QHE` 再查。S1 和 Landsat 在交接前需要 MGRS 瓦片。S1 有多条轨道时，按返回的方向和相对轨道号指定例如 `--track 49QHE_ASCENDING_TK11`。请核对瓦片能覆盖选点。整瓦片任务的范围可能大于点位检索。S1 与 HLS 交接前需要完整的末月。
+* 瓦片重叠时，`tile_options` 分别列出候选数量和字节数。选定瓦片后才给出对应的总量估算，例如加上 `--tile 49QHE` 再查。S1 和 Landsat 的默认交接操作需要 MGRS 瓦片。S1 有多条轨道时，按返回的方向和相对轨道号指定例如 `--track 49QHE_ASCENDING_TK11`。请核对瓦片能覆盖选点。整瓦片任务的范围可能大于点位检索。S1 与 HLS 交接前需要完整的末月。
 
 ### 逐项确认
 
-先检查 `source`、`revision`、日期、格网、`size_basis`、`action` 和 `provider_args`，确认访问权限和费用。普通在线查询不会安装或运行独立工具。需要时[单独安装对应工具](#选择工具)。决定执行后，在同一个查询后追加 `--confirm JOB_ID`，填入已审阅任务的编号。若 `action=download`，还需用 `--max-mib` 指定本人接受的正整数上限，至少达到 `minimum_mib`。1 MiB 等于 1,048,576 字节。上限约束当前任务的产品传输，每个任务单独计量。
+先检查 `source`、`revision`、日期、格网、`size_basis`、`action` 和可用的 `provider_args`，确认访问权限和费用。普通在线查询不会安装或运行独立工具。需要时[单独安装对应工具](#选择工具)。决定执行后，在同一个查询后追加 `--confirm JOB_ID`，填入已审阅任务的编号。若 `action=download`，还需用 `--max-mib` 指定本人接受的正整数上限，至少达到 `minimum_mib`。1 MiB 等于 1,048,576 字节。上限约束当前任务的产品传输，每个任务单独计量。
 
 以下命令替换两个占位符后**可能下载真实文件**。仅对上例中已核对的 NTL 或 S3 任务使用。
 
@@ -120,9 +120,9 @@ grits --workspace study query --lon 113.971149 --lat 22.527422 --start 2025-12-0
 grits --workspace study query --lon 113.971149 --lat 22.527422 --start 2025-12-01 --end 2026-01-01 --variables ntl.a2 s3.lst era5.t2m --online --confirm JOB_ID --max-mib LIMIT
 ```
 
-其余六类规划操作省略 `--max-mib`。`prepared` 表示原生规划或预检步骤完成。请先检查产物和 `after_review` 中的后续参数，再在任务目录中通过 `grits run ID -- ...` 手动调用对应工具。后续步骤不会自动执行。S5P 下载还要使用原生计划编号。
+默认的六类规划操作省略 `--max-mib`。`prepared` 表示原生规划或预检步骤完成。请先检查产物和 `after_review` 中的后续参数，再在任务目录中通过 `grits run ID -- ...` 手动调用对应工具。后续步骤不会自动执行。S5P 下载还要使用原生计划编号。
 
-Agent 会重新核对工作区、本地证据、参数、工具版本与当前文件清单。任务若有变化，需要重新确认。程序不会执行保存的 JSON。每项任务在 `.grits/requests/JOB_ID/` 下新建私有目录，保留审阅信息、步骤日志和成功回执。目录已存在时拒绝重复执行。中断后先核实已传输的文件和原工具的续传规则。下载完成后仍需用原工具建库、质控，再显式登记。
+Agent 会重新核对工作区、本地证据、参数、工具版本与当前文件清单。任务若有变化，需要重新确认。程序不会执行保存的 JSON。每项任务在 `.grits/requests/JOB_ID/` 下新建私有目录，保留审阅信息、步骤日志和成功回执。目录已存在时拒绝重复执行。中断后先核实已传输的文件和原工具的续传规则。NTL 和 S3 文件下载完成后仍需用原工具建库、质控，再显式登记。
 
 ```python
 from grits_agent import GRiTS
@@ -136,6 +136,57 @@ for job in plan["jobs"]:
 ```
 
 人工核对后，Python 调用方可在同一组参数上用 `db.handoff(..., job_id=reviewed_id, max_mib=approved_limit)` 确认一次限量下载。请勿将确认写入无人值守循环。[可选的 MCP 工具](AGENT.zh-CN.md#在线检索)仅返回计划。
+
+<a id="point-cube"></a>
+
+## 点位立方体
+
+只需查询**一个 WGS84 坐标**时，保持默认窗口宽度为 0。各产品读取包含该坐标的原生像元。即使分辨率相同，像元边界和观测时间也可能不同。需要面状窗口或整瓦片时，沿用上一节的独立工具流程。
+
+**1. 先预览，不取像元。** 公开目录会收到点位、日期和产品选择。以下日期按 UTC 计算，包含起日，不含止日。S1 和 HLS 要求完整自然月。示例选定一个瓦片和一条 S1 轨道。可先省略 `--track` 查看候选轨道。
+
+```sh
+grits init study
+grits --workspace study query --lon 113.971149 --lat 22.527422 --start 2025-11-01 --end 2025-12-01 --variables s1.vv s1.vh s2.ndvi hls.ndvi landsat.red landsat.ndvi --tile 49QHE --track 49QHE_ASCENDING_TK11 --online --point-cube
+```
+
+选一个 `action=build_point_cube` 的任务，核对 `source`、日期、`tile`、`track`、`bands`、`asset_count`、`requires` 和 `revision`。Landsat 使用原始景格网，无需选瓦片。S2 或 HLS 若有多个重叠瓦片，选定其中一个。目录命中仍可能遇到云遮挡。
+
+**2. 确认一项传输。** 只安装选中的工具。例如，`grits install hls --apply` 会在独立环境中安装 HLS 软件。S1 和 HLS 使用 [NASA Earthdata Login](https://urs.earthdata.nasa.gov/)，在本机为 `urs.earthdata.nasa.gov` 配置 [netrc](https://urs.earthdata.nasa.gov/documentation/for_users/data_access/curl_and_wget)。可用 `~/.netrc`，或通过 `NETRC` 指定本地绝对路径。Windows 也支持 `_netrc`。S2 使用公开 HTTPS，Landsat 工具申请 [Planetary Computer 临时访问权限](https://planetarycomputer.microsoft.com/docs/concepts/sas/)。请勿在对话或命令中填写凭据。
+
+用刚核对的编号替换 `JOB_ID`，用可接受的正整数上限替换 `MIB`。**下面的命令会下载产品数据。** 其他任务需分别核对。目录或本地库存变化后，可能需要重新预览。
+
+```sh
+grits --workspace study query --lon 113.971149 --lat 22.527422 --start 2025-11-01 --end 2025-12-01 --variables s1.vv s1.vh s2.ndvi hls.ndvi landsat.red landsat.ndvi --tile 49QHE --track 49QHE_ASCENDING_TK11 --online --point-cube --confirm JOB_ID --max-mib MIB
+```
+
+程序按需读取覆盖该点的 GeoTIFF 压缩块。`estimated_bytes=null` 表示事先无法确定分块传输量。`reference_bytes` 对应目录资产或解码后的参考大小。同一任务内的产品字节段共用一个上限，包括 TIFF 内部文件头和质量层。目录、登录、签名、网络协议开销及新的尝试另计。程序不会自动重试，也不会改为整文件下载。多次任务的累计量需另行记录。
+
+| 输出 | 像元、时间和质控规则 |
+| --- | --- |
+| `s1.vv`、`s1.vh` | OPERA RTC，30 米。同轨 VV 和 VH 均为有限正值时才保留。各极化先取当月各突发影像线性功率中位数，再转 dB。 |
+| `s2.ndvi` | L2A 逐景，10 米。按目录参数校准 B04 和 B08，排除填充值和负反射率。覆盖该点的 20 米 SCL 必须为 4、5 或 6。 |
+| `hls.ndvi` | L30 和 S30，30 米。排除填充值和 Fmask 第 1、2、3 位标记。每月至少 3 对合格观测，用红光 B04 和近红外（L30 的 B05 或 S30 的 B8A）各自的月中位数计算 NDVI。 |
+| `landsat.red`、`landsat.ndvi` | Collection 2 L2 逐景，30 米。排除填充值、QA_PIXEL 第 0–5 位标记和 QA_RADSAT 非零像元。反射率需在 [0, 1] 内。 |
+| `landsat.mss_red_dn` | MSS L1 逐景，60 米。单列红光 DN，排除填充值和 QA_RADSAT 非零像元。 |
+
+NDVI 要求分母为正，月合成用该月 UTC 首日作标签。点位计算保留源产品像元，与重采样后的瓦片镶嵌结果可能有差异。
+
+**3. 登记后离线查询。** 看到 `status=registered` 后，去掉联网参数即可读取。登记两个及以上来源后，可比较共同合格月份。最后一条命令会检查示例的 6 个变量，未登记的输入仍显示为缺少。
+
+```sh
+grits --workspace study catalog list
+grits --workspace study query --lon 113.971149 --lat 22.527422 --start 2025-11-01 --end 2025-12-01 --coverage
+grits --workspace study query --lon 113.971149 --lat 22.527422 --start 2025-11-01 --end 2025-12-01 --variables s1.vv s1.vh s2.ndvi hls.ndvi landsat.red landsat.ndvi --tile 49QHE --track 49QHE_ASCENDING_TK11 --compare
+```
+
+去掉 `--coverage` 可查看数值和 `cells`。请使用完全相同的坐标。未通过质控时保留观测记录，返回 `value=null`。这四类产品按月检查缺口。当月已有一景仍可能缺少其他日期，可缩小日期范围核对逐景记录。
+
+每项任务独立写入 Zarr v3，路径为 `.grits/requests/JOB_ID/cube.zarr`。变量按 `(time, lat, lon)` 排列，空间维各长 1，保留单位和 `_valid` 掩膜。`observations` 组存放原始像元值与观测时间。根属性记录场景编号、像元格网、校准参数、质控规则、版本及序列。月合成另存观测总数和参与合成的数量。逐数组回读验证后，Agent 才在 `.grits/points/` 下登记。离线查询核对摘要后读取元数据中的序列。请将工作区保存在支持硬链接的私有本地文件系统中。
+
+传输中止后，到 `.grits/requests/` 检查私有的 `review.json` 和 `transfer.json`。失败的尝试单独保留，不会登记。先核对剩余额度，再决定是否重新确认。各次成功的立方体独立保存，查询时合并展示，原有原生归档登记保持不变。请避免在同一工作区重复登记相同观测。
+
+Python 在 `db.online_plan(...)` 和 `db.handoff(..., job_id=reviewed_id, max_mib=approved_limit)` 中都传入 `point_cube=True`。登记后直接调用 `db.timeseries(...)` 或 `db.compare(...)`。MCP 只提供预览和读取。
 
 ## 接入表格
 

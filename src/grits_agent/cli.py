@@ -99,6 +99,11 @@ def parser():
     detail.add_argument(
         "--online", action="store_true", help="Check public metadata for empty bins of explicit variables"
     )
+    query.add_argument(
+        "--point-cube",
+        action="store_true",
+        help="Review bounded S1/S2/HLS/Landsat point sampling, Zarr build and registration with --online",
+    )
     query.add_argument("--confirm", metavar="JOB_ID", help="Recheck and run one reviewed --online job")
     query.add_argument("--max-mib", type=int, help="Required transfer limit for a confirmed download")
     mcp = sub.add_parser("mcp", allow_abbrev=False, help="Serve read-only tools over stdio")
@@ -149,15 +154,17 @@ def dispatch(args):
         case "query":
             if client.workspace is None:
                 raise ValueError("Pass --workspace before query")
+            if args.point_cube and not args.online:
+                raise ValueError("--point-cube requires --online")
             if (args.confirm is not None or args.max_mib is not None) and not args.online:
                 raise ValueError("--confirm and --max-mib require --online")
             if args.max_mib is not None and args.confirm is None:
                 raise ValueError("--max-mib requires a reviewed --confirm JOB_ID")
             action = client.timeseries
-            options = {}
+            options = {"point_cube": args.point_cube} if args.online else {}
             if args.confirm is not None:
                 action = client.handoff
-                options = {"job_id": args.confirm, "max_mib": args.max_mib}
+                options.update(job_id=args.confirm, max_mib=args.max_mib)
             elif args.online:
                 action = client.online_plan
             elif args.plan:
