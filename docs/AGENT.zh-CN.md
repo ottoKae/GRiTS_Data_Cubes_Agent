@@ -56,7 +56,17 @@ codex mcp add grits-local -- /absolute/path/to/python -I -B -m grits_agent --wor
 
 先检查 `local_catalog` 返回的 `reader_issues`，把 S2/SCL 版本不匹配与数据缺口分开报告，保留现有环境。从 `plannable` 选择变量，缺少的输入也要显式列出。调用 `query_series`，设 `view="plan"`，UTC 日期从 `2017-01-01` 到 `2026-01-01`，不含结束日。分开报告本地登记、待选轨道或瓦片、全部未通过质控的时段和待检索窗口。逐景产品的空月份只提示应核对目录，不能据此断言线上有数据、推算文件数和费用或认定用户批准下载。超过 250 个窗口请分段查询。MCP 无权扫描目录、修改登记或运行建议中的帮助命令。[规划口径](USAGE.zh-CN.md#规划待检索时段)
 
+### 按区域提问
+
+在服务的 Python 环境中安装 [`regions` 扩展](REGIONS.zh-CN.md)，并先由工作区所有者在本地保存所需行政区。通过 `local_catalog` 检查 `regions`、`regional_batches` 和原生归档。
+
+*“用工作区里的 bay 边界，查 2025 年 11 月 14 日的夜光和气温。先说明各自覆盖情况，再按格网报告有效像元数。只查本地。”*
+
+调用 `query_series`，传入 `region="bay"`、`variables=["ntl.a2","era5.t2m"]`、`start="2025-11-14"`、`end="2025-11-15"`。先选 `view="coverage"`，再按需选 `view="records"`。也可用 `bbox=[113.96,22.49,114.01,22.54]` 代替名称。不要同时传点位参数。按格网区分 `total`、`covered`、`valid` 与中位数，注明部分相交或没有节点。工具不接收文件路径，不能写入工作区。
+
 ## 在线检索
+
+预览区域任务时，在获得用户同意后，向 `online_plan` 传入 `region` 或 `bbox` 和 `build=true`。说明可能披露的检索范围。边界编辑、确认下载和写库由用户通过命令行或 Python 完成。
 
 *“查深圳湾公开点位东经 113.971149°、北纬 22.527422° 在 2025 年 12 月的本地 A2 夜光和 S3 地表温度。允许向公开目录查询缺口。列出每项的来源、范围和估算 MiB，停在下载之前。”*
 

@@ -198,8 +198,7 @@ def confirm(client, keys, cap=8, tile=TILE):
     return path, z
 
 
-def test_four_sources_auto_register_and_compare_offline(client):
-    db, samples = client
+def four_sources(samples):
     samples.sentinel()
     samples.landsat()
     for day, vv, vh in [(1, 0.01, 0.001), (13, 0.19, 0.019), (25, 1, 0)]:
@@ -214,6 +213,11 @@ def test_four_sources_auto_register_and_compare_offline(client):
         samples.granule(
             "HLSL30" if l30 else "HLSS30", day, {"B04": b04, "B05" if l30 else "B8A": nir, "Fmask": qa}
         )
+
+
+def test_four_sources_auto_register_and_compare_offline(client):
+    db, samples = client
+    four_sources(samples)
     for source in ("s1", "s2", "hls", "landsat"):
         keys = [k for k in KEYS if k.startswith(source + ".")]
         path, z = confirm(client, keys)
@@ -299,3 +303,57 @@ def test_wrong_raster_type_or_s1_tile_stops_before_registration(client):
     with pytest.raises(RuntimeError, match="not registered"):
         confirm(client, ["s1.vv"], tile="50SMK")
     assert not samples.requests and not db.available_variables()
+
+
+AREA = GRiTS.bbox(113.9702, 22.5269, 113.9723, 22.5280)
+
+
+def test_four_regional_cog_jobs_keep_native_windows_and_quality(client):
+    db, samples = client
+    four_sources(samples)
+    for source in ("s1", "s2", "hls", "landsat"):
+        keys = [k for k in KEYS if k.startswith(source + ".")]
+        args = AREA, START, END, keys
+        before = len(samples.requests)
+        (job,) = db.online_plan(*args, tile=TILE, build=True)["jobs"]
+        assert len(samples.requests) == before and job["action"] == "build_region_cube"
+        assert "point" not in job and job["bounds"] == [113.9702, 22.5269, 113.9723, 22.5280]
+        result = db.handoff(*args, tile=TILE, build=True, job_id=job["job_id"], max_mib=16)
+        assert result["transferred_bytes"] == sum(samples.requests[before:]) <= 16 * 2**20
+        region = result["regional"]
+        assert region["status"] == "registered" and region["job_id"] == job["job_id"]
+        z = zarr.open_group(str(db.workspace / region["batch"] / "cube.zarr"), mode="r")
+        assert z["g0"]["value"].shape[1] > 1 and z["g0"]["value"].shape[2] > 1
+        assert "https://" not in json.dumps(dict(z.attrs))
+    samples.pages.clear()
+    assert not db.online_plan(AREA, START, END, KEYS, build=True)["jobs"]
+    assert len(db.inventory()["regional_batches"]) == 4
+    groups = db.timeseries(AREA, START, END, KEYS, track=TRACK)["series"]
+    for key, value in zip(KEYS, [-10, -20, 0.5, 0.5, 0.13, 0.275 / 0.535], strict=True):
+        (row,) = groups[key]["records"]
+        assert row["valid"] == row["total"] > 1 and row["value"] == pytest.approx(value, abs=1e-5)
+        assert groups[key]["grids"][row["grid_id"]]["step"] == (10 if key == "s2.ndvi" else 30)
+    assert db.compare(AREA, START, END, KEYS)["shared"] == ["2025-11"]
+    assert db.compare(POINT, START, END, KEYS)["status"] == "missing_input"
+
+
+def test_confirmation_binds_polygon_and_budget_failure_stays_private(client):
+    db, samples = client
+    samples.sentinel(scl=8)
+    # A changed boundary can have the same bounding box.
+    triangle = {"type": "Polygon", "coordinates": [[AREA["coordinates"][0][i] for i in (0, 1, 2, 0)]]}
+    area = GRiTS.bbox(113.954, 22.512, 113.988, 22.542)
+    query = START, END, ["s2.ndvi"]
+    (item,) = db.online_plan(AREA, *query, build=True)["jobs"]
+    with pytest.raises(ValueError, match="matching current job"):
+        db.handoff(triangle, *query, build=True, job_id=item["job_id"], max_mib=8)
+    assert not samples.requests
+    (job,) = db.online_plan(area, *query, build=True)["jobs"]
+    with pytest.raises(RuntimeError, match="budget"):
+        db.handoff(area, *query, build=True, job_id=job["job_id"], max_mib=1)
+    assert 0 < sum(samples.requests) <= 2**20 and not db.inventory()["regional_batches"]
+    result = db.handoff(AREA, *query, build=True, job_id=item["job_id"], max_mib=8)
+    assert result["regional"]["status"] == "registered"
+    group = db.timeseries(AREA, *query)["series"]["s2.ndvi"]
+    assert group["status"] == "rejected" and group["records"][0]["value"] is None
+    assert not db.online_plan(AREA, *query, build=True)["jobs"]

@@ -130,7 +130,7 @@ def build(result, registrations, table, tile, track, *, online=False):
         if outside and not (online and source in ("ntl", "s3", "era5", "s5p")):
             group["next"] = "check_grid"
             continue
-        if group["status"] in ("needs_selection", "needs_companion", "unavailable"):
+        if group["status"] in ("needs_selection", "needs_companion", "unavailable", "no_centres"):
             group["next"] = group["status"]
             continue
         group["basis"] = "request_only" if group["status"] == "missing_input" else "local_labels"

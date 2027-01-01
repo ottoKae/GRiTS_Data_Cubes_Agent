@@ -119,14 +119,14 @@ def _instant(stamp):
 
 
 def _utc(day):
-    return _instant(day if "T" in day else day + "T00:00:00Z")
+    return _instant(day + "T00:00:00Z" if len(day) == 10 else day)
 
 
 def _tile(lon, lat):
     return f"h{math.floor((180 + lon) / 10):02d}v{math.floor((90 - lat) / 10):02d}"
 
 
-def _nasa(name, lon, lat, start, end, tile, track, *, point_cube=False):
+def _nasa(name, lon, lat, start, end, tile, track, *, point_cube=False, bounds=None):
     from .point_assets import nasa
 
     params = {
@@ -136,6 +136,9 @@ def _nasa(name, lon, lat, start, end, tile, track, *, point_cube=False):
         "temporal": f"{start}T00:00:00Z,{end}T00:00:00Z",
         "page_size": 150,
     }
+    if bounds is not None:
+        del params["point"]
+        params["bounding_box"] = ",".join(map(str, bounds))
     for record in _pages(CMR, params, cmr=True):
         item = record["umm"]
         info = item["DataGranule"]
@@ -192,12 +195,12 @@ def _nasa(name, lon, lat, start, end, tile, track, *, point_cube=False):
                 yield nasa(row, item, files) if point_cube else row
 
 
-def _stac(collection, lon, lat, start, end, tile, *, point_variables=()):
+def _stac(collection, lon, lat, start, end, tile, *, point_variables=(), bounds=None):
     from .point_assets import stac
 
     west, south = math.floor(lon), math.floor(lat)
     grid = collection == S3_COLLECTION
-    bbox = [west, south, west + 1, south + 1] if grid else [lon, lat, lon, lat]
+    bbox = [west, south, west + 1, south + 1] if grid else bounds or [lon, lat, lon, lat]
     params = {
         "collections": collection,
         "bbox": ",".join(map(str, bbox)),
@@ -206,7 +209,7 @@ def _stac(collection, lon, lat, start, end, tile, *, point_variables=()):
     }
     url = EARTH_SEARCH if collection == S2_COLLECTION else PC
     selected = {}
-    if collection == S2_COLLECTION:
+    if collection == S2_COLLECTION and bounds is None:
         del params["bbox"]
         params["intersects"] = json.dumps({"type": "Point", "coordinates": [lon, lat]}, separators=(",", ":"))
     for item in _pages(url, params):

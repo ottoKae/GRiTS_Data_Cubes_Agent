@@ -19,7 +19,13 @@ class OutsideGrid(ValueError):
     """No full window is present on this grid."""
 
 
-def _window(grid, aoi):
+def _window(grid, aoi, *, region=None):
+    if region is not None:
+        from .area_grid import projected
+
+        w = projected(grid, region.geometry)
+        return {"region": w, "row": w.row, "col": w.col, "pixel_m": w.step}
+
     from affine import Affine
     from rasterio.crs import CRS
     from rasterio.transform import rowcol
@@ -51,9 +57,10 @@ def _window(grid, aoi):
     return {"crs": crs.to_string(), "bounds": list(bounds), "row": r, "col": c, "size": n, "pixel_m": tf.a}
 
 
-def _tile(entries, aoi, tile):
+def _tile(entries, aoi, tile, region=None):
     """Select by declared geometry once per grid, never by the order of a catalog."""
     choices = set()
+    empty = None
     seen = set()
     for row in entries:
         if tile and tile != row.tile_id:
@@ -63,11 +70,18 @@ def _tile(entries, aoi, tile):
             continue
         seen.add(key)
         try:
-            _window(row, aoi)
-        except OutsideGrid:
+            _window(row, aoi, region=region)
+        except OutsideGrid as exc:
+            if region is not None:
+                from .area_grid import NoCentres
+
+                if isinstance(exc, NoCentres):
+                    empty = exc
             continue
         choices.add(row.tile_id)
     if not choices:
+        if empty is not None:
+            raise empty
         raise OutsideGrid("No matching tile covers the entire window")
     if len(choices) > 1:
         raise SelectionRequired("tile", choices)
@@ -85,12 +99,12 @@ def _summary(stamp, data, valid, **metadata):
     return dict(date=stamp, value=value, valid=n, total=int(data.size), **metadata)
 
 
-def _radar(root, aoi, start, end, requested, tile, track):
+def _radar(root, aoi, start, end, requested, tile, track, *, region=None):
     from grits_resolver import S1GRiTSResolver
 
     reader = S1GRiTSResolver(root)
     entries = [e for e in reader.monthly if track is None or track == e.track_key]
-    tile = _tile(entries, aoi, tile)
+    tile = _tile(entries, aoi, tile, region)
     matches = [
         pair
         for pair in reader.tracks(tile, product_type="smonthly")
@@ -101,6 +115,11 @@ def _radar(root, aoi, start, end, requested, tile, track):
     if not matches:
         raise ValueError("Choose one S1 monthly track and tile explicitly")
     (pair,) = matches
+    if region is not None:
+        from .area_projected import radar
+
+        radar(region, pair, requested, tile)
+        return
     grid = _window(pair.dynamic, aoi)
     n = grid["size"]
     data, valid, months = reader.read_monthly(
@@ -132,7 +151,7 @@ def _radar(root, aoi, start, end, requested, tile, track):
             )
 
 
-def _optical(roots, aoi, start, end, tile, root_map):
+def _optical(roots, aoi, start, end, tile, root_map, *, region=None):
     import numpy as np
     from grits_resolver import load_catalog
     from grits_resolver.s2_quality import QualityCompanion
@@ -142,7 +161,7 @@ def _optical(roots, aoi, start, end, tile, root_map):
     if "scl" not in roots:
         raise ValueError("S2 NDVI requires a matching SCL registration")
     entries = load_catalog(roots["s2"], "sentinel-2", root_map=root_map)
-    tile = _tile((e for e in entries if e.zarr_group == "10m"), aoi, tile)
+    tile = _tile((e for e in entries if e.zarr_group == "10m"), aoi, tile, region)
     companion = QualityCompanion(roots["s2"], roots["scl"], entries, root_map=root_map)
     result = {"unit": "1", "support": "scene", "tile": tile, "records": []}
     seen = set()
@@ -160,10 +179,12 @@ def _optical(roots, aoi, start, end, tile, root_map):
         seen.add(identity)
         pair = companion.scene(tile, item["item_id"], collection=item["source_collection"])
         grid = pair.spectral_10m
-        w = _window(grid, aoi)
-        if w != result.setdefault("grid", w):
+        w = _window(grid, aoi, region=region)
+        signature = w["region"].grid if region is not None else w
+        if signature != result.setdefault("grid", signature):
             raise ValueError("S2 window changed during the series")
-        win = TargetWindow(w["row"], w["col"], w["size"], w["size"])
+        height, width = w["region"].inside.shape if region is not None else (w["size"], w["size"])
+        win = TargetWindow(w["row"], w["col"], height, width)
         names = ["red", "nir_broad"]
         raw = read_aligned_variables(
             grid,
@@ -194,13 +215,15 @@ def _optical(roots, aoi, start, end, tile, root_map):
         valid &= red + nir > 0
         values = np.divide(nir - red, nir + red, out=np.full_like(red, np.nan), where=valid)
         companion.ensure_current(pair)
-        result["records"].append(
-            _summary(day, values, valid, utc=stamp, collection=identity[0], id=identity[1])
-        )
+        meta = {"utc": stamp, "collection": identity[0], "id": identity[1]}
+        if region is not None:
+            region.emit("s2.ndvi", w["region"], day, values, valid, tile=tile, **meta)
+        else:
+            result["records"].append(_summary(day, values, valid, **meta))
     return result
 
 
-def _hls(root, aoi, start, end, tile):
+def _hls(root, aoi, start, end, tile, *, region=None):
     import numpy as np
     import zarr
 
@@ -209,7 +232,7 @@ def _hls(root, aoi, start, end, tile):
     if meta["product_type"] != "monthly" or (tile and tile != meta["tile_id"]):
         raise ValueError("Expected an HLS monthly tile")
     grid = SimpleNamespace(**{k: meta[k] for k in ("transform", "crs", "width", "height")})
-    w = _window(grid, aoi)
+    w = _window(grid, aoi, region=region)
     if z["time"].attrs.get("units") != "nanoseconds since 1970-01-01":
         raise ValueError("Unexpected HLS time units")
     stamps = z["time"][:].astype("datetime64[ns]")
@@ -225,16 +248,21 @@ def _hls(root, aoi, start, end, tile):
         )
     ):
         raise ValueError("Invalid HLS geometry or time axis")
-    r, c, n = w["row"], w["col"], w["size"]
+    r, c = w["row"], w["col"]
+    h, width = w["region"].inside.shape if region is not None else (w["size"], w["size"])
     rows = []
     for i, month in enumerate(times):
         date = str(month) + "-01"
         if start <= date < end:
-            x = z["NDVI"][i, r : r + n, c : c + n]
-            count = z["valid_obs"][i, r : r + n, c : c + n]
-            source = z["data_source"][i, r : r + n, c : c + n]
+            x = z["NDVI"][i, r : r + h, c : c + width]
+            count = z["valid_obs"][i, r : r + h, c : c + width]
+            source = z["data_source"][i, r : r + h, c : c + width]
             mask = (count >= max(1, int(meta["min_valid_pixels"]))) & np.isin(source, [1, 2, 3])
-            rows.append(_summary(date, x, mask & (np.abs(x) <= 1)))
+            mask &= np.abs(x) <= 1
+            if region is not None:
+                region.emit("hls.ndvi", w["region"], date, x, mask, tile=meta["tile_id"])
+            else:
+                rows.append(_summary(date, x, mask))
     return {"unit": "1", "support": "monthly NDVI grid", "tile": meta["tile_id"], "grid": w, "records": rows}
 
 

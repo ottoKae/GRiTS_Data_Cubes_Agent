@@ -1,5 +1,12 @@
 # Changes
 
+## 0.1.0rc8
+
+* Add [regional cubes](docs/REGIONS.md) for S1, S2, HLS, Landsat, Black Marble, S3 and ERA5. Select a rectangle, administrative feature, Polygon or MultiPolygon. Reuse a named boundary from Python, the CLI or read-only MCP.
+* Keep source coordinates and time labels. Write checked Zarr v3 groups, centre and quality masks, a per-grid Parquet index and immutable batch registrations. Distinguish empty spatial support from missing and rejected observations.
+* Check local gaps per native tile before optional online lookup. Bind confirmation to the selected geometry, jobs and transfer limit. A polygon can use capped COG reads or verified native batches. Point-only archives remain point-only.
+* Accept UTC timestamps with a space between date and time in local scene catalogues.
+
 ## 0.1.0rc7
 
 * Add [seven-source build previews](docs/USAGE.md#build-and-register) with `--online --build` and Python `build=True`. Confirm one job with a positive MiB limit. Existing default workflows and `--point-cube` stay available.

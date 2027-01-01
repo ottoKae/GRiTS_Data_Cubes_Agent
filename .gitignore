@@ -25,6 +25,13 @@ dist/
 *.whl
 *.parquet
 *.tif
+*.geojson
+*.gpkg
+*.shp
+*.dbf
+*.shx
+*.prj
+*.cpg
 *.zarr/
 .ipynb_checkpoints/
 *.csv

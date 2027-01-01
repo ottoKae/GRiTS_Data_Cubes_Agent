@@ -1,7 +1,6 @@
 """Run inside the selected producer environment. No user code or network URLs from disk."""
 
 import json
-import math
 import sys
 from collections import defaultdict
 from datetime import UTC, datetime
@@ -41,36 +40,42 @@ def _pixel(transfer, asset, point):
     return value, grid
 
 
+def _validate_band(row, source, key, asset, value, step):
+    resolution = 10 if source == "s2" else 60 if row["id"].startswith("LM") else 30
+    if step != (20 if key == "scl" else resolution):
+        raise ValueError("Unexpected product resolution")
+    if source != "landsat":
+        expected = (
+            "uint8" if key in ("scl", "Fmask") else {"s1": "float32", "s2": "uint16", "hls": "int16"}[source]
+        )
+        if value.dtype != np.dtype(expected):
+            raise ValueError("Unexpected product data type")
+    if source == "hls" and key != "Fmask":
+        from hlsgrits.hls_io import HLS_NODATA_INT, HLS_SCALE_FACTOR
+
+        asset.update(scale=HLS_SCALE_FACTOR, offset=0, nodata=HLS_NODATA_INT)
+
+
+def _check_s2(row):
+    from s2grits.bands import BAND_LABELS
+
+    if any(not v["url"].endswith("/" + BAND_LABELS[k] + ".tif") for k, v in row["assets"].items()):
+        raise ValueError("Unexpected spectral band")
+
+
 def _read(row, job, transfer):
     bands, grids = {}, {}
     source = job["source"]
     for key, asset in row["assets"].items():
         value, grid = _pixel(transfer, asset, job["point"])
-        resolution = 10 if source == "s2" else 60 if row["id"].startswith("LM") else 30
-        if grid["pixel_m"] != (20 if key == "scl" else resolution):
-            raise ValueError("Unexpected product resolution")
-        if source != "landsat":
-            expected = (
-                "uint8"
-                if key in ("scl", "Fmask")
-                else {"s1": "float32", "s2": "uint16", "hls": "int16"}[source]
-            )
-            if value.dtype != np.dtype(expected):
-                raise ValueError("Unexpected product data type")
-        if source == "hls" and key != "Fmask":
-            from hlsgrits.hls_io import HLS_NODATA_INT, HLS_SCALE_FACTOR
-
-            asset.update(scale=HLS_SCALE_FACTOR, offset=0, nodata=HLS_NODATA_INT)
+        _validate_band(row, source, key, asset, value, grid["pixel_m"])
         bands[key] = value
         grids[key] = grid
     main = next(iter(grids.values()))
     if any(g != main for k, g in grids.items() if k != "scl"):
         raise ValueError("Bands do not share a native cell")
     if source == "s2":
-        from s2grits.bands import BAND_LABELS
-
-        if any(not v["url"].endswith("/" + BAND_LABELS[k] + ".tif") for k, v in row["assets"].items()):
-            raise ValueError("Unexpected spectral band")
+        _check_s2(row)
         scl = grids["scl"]
         x, y, e, n = main["bounds"]
         a, b, c, d = scl["bounds"]
@@ -95,38 +100,40 @@ def _landsat(row, bands):
             raise ValueError("Landsat asset disagrees with the pinned product")
         row["assets"][key].update(scale=spec.scale, offset=spec.offset, nodata=spec.nodata)
     mss = product.key == "mss-l1"
-    valid = int(bands["qa_radsat"]) == 0 and not (int(bands["qa_pixel"]) & (1 if mss else 63))
+    valid = (bands["qa_radsat"] == 0) & ((bands["qa_pixel"] & (1 if mss else 63)) == 0)
 
     def calibrated(key):
         spec = specs[key]
-        if not valid or int(bands[key]) == spec.nodata:
-            return None
-        x = float(bands[key]) * spec.scale + spec.offset
-        return x if mss or 0 <= x <= 1 else None
+        x = np.asarray(bands[key], dtype=float) * spec.scale + spec.offset
+        ok = valid & (bands[key] != spec.nodata)
+        if not mss:
+            ok = ok & (x >= 0) & (x <= 1)
+        return np.where(ok, x, np.nan)
 
     red = calibrated("red")
     if mss:
         return {"landsat.mss_red_dn": red}
-    nir = calibrated("nir08") if "nir08" in bands else None
-    return {"landsat.red": red, "landsat.ndvi": _ndvi(red, nir)}
+    values = {"landsat.red": red}
+    if "nir08" in bands:
+        values["landsat.ndvi"] = _ndvi(red, calibrated("nir08"))
+    return values
 
 
 def _ndvi(red, nir):
-    if red is not None and nir is not None and red + nir > 0:
-        return (nir - red) / (nir + red)
-    return None
+    total = red + nir
+    return np.divide(nir - red, total, out=np.full_like(total, np.nan), where=total > 0)
 
 
 def _optical(row, bands):
+    valid = np.isin(bands["scl"], [4, 5, 6])
+
     def scaled(key):
         asset = row["assets"][key]
-        x = float(bands[key]) * asset["scale"] + asset["offset"]
-        if bands[key] != asset["nodata"] and math.isfinite(x) and x >= 0:
-            return x
-        return None
+        x = np.asarray(bands[key], dtype=float) * asset["scale"] + asset["offset"]
+        ok = valid & (bands[key] != asset["nodata"]) & np.isfinite(x) & (x >= 0)
+        return np.where(ok, x, np.nan)
 
-    valid = bands["scl"] in (4, 5, 6)
-    return {"s2.ndvi": _ndvi(scaled("red"), scaled("nir")) if valid else None}
+    return {"s2.ndvi": _ndvi(scaled("red"), scaled("nir"))}
 
 
 def _hls(samples):
@@ -135,33 +142,31 @@ def _hls(samples):
     from hlsgrits.hls_io import HLS_NODATA_INT, HLS_SCALE_FACTOR
     from hlsgrits.indices import compute_index
 
-    reflectance = np.array([[a["B04"], a.get("B8A", a.get("B05"))] for a in samples], dtype="float32")
-    mask = make_valid_mask_bitfield(np.array([a["Fmask"] for a in samples], dtype="uint8"))
-    mask &= (reflectance != HLS_NODATA_INT).all(axis=1)
-    valid = reflectance[mask] * HLS_SCALE_FACTOR
-    value = None
-    if len(valid) >= 3:
-        bands = {
-            k: median_composite(valid[:, i, None, None], min_valid_pixels=3)
-            for i, k in enumerate(("B04", "B05"))
-        }
-        if (bands["B04"] + bands["B05"]).item() > 0:
-            x = compute_index("NDVI", bands).item()
-            if abs(x) <= 1:
-                value = x
-    return {"hls.ndvi": value}, len(valid)
+    red = np.stack([np.atleast_2d(a["B04"]) for a in samples])
+    nir = np.stack([np.atleast_2d(a.get("B8A", a.get("B05"))) for a in samples])
+    mask = make_valid_mask_bitfield(np.stack([np.atleast_2d(a["Fmask"]) for a in samples]))
+    mask &= (red != HLS_NODATA_INT) & (nir != HLS_NODATA_INT)
+    counts = mask.sum(axis=0)
+    bands = {}
+    for name, band in (("B04", red), ("B05", nir)):
+        values = np.where(mask, band.astype("float32") * HLS_SCALE_FACTOR, np.nan)
+        bands[name] = median_composite(values, min_valid_pixels=3)
+    x = compute_index("NDVI", bands)
+    ok = (counts >= 3) & (bands["B04"] + bands["B05"] > 0) & (np.abs(x) <= 1)
+    return {"hls.ndvi": np.where(ok, x, np.nan)}, counts
 
 
 def _radar(samples):
     from s1grits.scenes.smonthly_writer import _linear_to_db, _monthly_composite_block
 
-    pairs = np.asarray([[a["VV"], a["VH"]] for a in samples], dtype="float32")
-    good = pairs[(np.isfinite(pairs) & (pairs > 0)).all(axis=1)]
-    vv = vh = None
-    if len(good):
-        median = _monthly_composite_block(list(good[:, None, :]), "median", 0.0)
-        vv, vh = _linear_to_db(median)[0].tolist()
-    return {"s1.vv": vv, "s1.vh": vh}, len(good)
+    pairs = [np.stack([np.atleast_2d(a[k]) for k in ("VV", "VH")], axis=-1) for a in samples]
+    counts = np.zeros(pairs[0].shape[:-1], dtype=np.int32)
+    for pair in pairs:
+        ok = (np.isfinite(pair) & (pair > 0)).all(axis=-1)
+        pair[~ok] = np.nan
+        counts += ok
+    db = _linear_to_db(_monthly_composite_block(pairs, "median", 0.0))
+    return {"s1.vv": db[..., 0], "s1.vh": db[..., 1]}, counts
 
 
 def _series(job, rows, pixels):
@@ -177,12 +182,12 @@ def _series(job, rows, pixels):
         if source in ("s1", "hls"):
             compose = _radar if source == "s1" else _hls
             values, count = compose([pixels[i] for i in idx])
-            meta = {"date": label + "-01", "observations": len(idx), "contributing": count}
+            meta = {"date": label + "-01", "observations": len(idx), "contributing": int(count.item())}
         else:
             values = (_optical if source == "s2" else _landsat)(row, pixels[first])
             meta = {"date": row["date"], "utc": row["utc"], "id": row["id"]}
         for key, records in output.items():
-            value = values[key]
+            value = float(values[key].item()) if np.isfinite(values[key]).item() else None
             records.append(
                 dict(meta, origin="point_cube", value=value, valid=int(value is not None), total=1)
             )
@@ -289,7 +294,12 @@ def main():
     transfer = Transfer(job["source"], job["max_mib"] * 2**20)
     state = {"complete": False, "stage": "read_or_validate"}
     try:
-        build(Path("cube.zarr"), job, rows, transfer)
+        if job.get("area_cube"):
+            from .area_pixels import build as build_area
+
+            build_area(Path("region"), job, rows, transfer)
+        else:
+            build(Path("cube.zarr"), job, rows, transfer)
         state.update(complete=True, stage="validated")
     except TransferError as exc:
         state.update(stage="budget" if "budget exhausted" in str(exc) else "transfer", reason=str(exc))

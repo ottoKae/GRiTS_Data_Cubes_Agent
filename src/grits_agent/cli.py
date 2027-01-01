@@ -11,6 +11,28 @@ from . import GRiTS, manager, series
 from .client import KINDS
 
 
+def _boundary_options(command, *, saved=False):
+    choice = command.add_mutually_exclusive_group(required=not saved)
+    choice.add_argument("--bbox", nargs=4, type=float, metavar=("WEST", "SOUTH", "EAST", "NORTH"))
+    choice.add_argument("--geojson", type=Path, help="Local WGS84 polygon or FeatureCollection")
+    if saved:
+        choice.add_argument("--region", help="Name saved with region add")
+    command.add_argument("--admin", help="Exact property value selecting a single administrative feature")
+    command.add_argument("--field", help="Property used by --admin (default name)")
+
+
+def _boundary(client, args):
+    if args.geojson is not None:
+        return client.geojson(args.geojson, admin=args.admin, field=args.field)
+    if args.admin is not None or args.field is not None:
+        raise ValueError("Use --admin and --field with --geojson")
+    if args.bbox is not None:
+        return client.bbox(*args.bbox)
+    if getattr(args, "region", None) is not None:
+        return client.region(args.region)
+    return None
+
+
 def parser():
     p = argparse.ArgumentParser(
         prog="grits", description="Explore GRiTS Data Cubes and query registered data."
@@ -78,11 +100,18 @@ def parser():
     )
     add.add_argument("--old-roots", nargs=2, metavar=("OLD_S2", "OLD_SCL"), help="Relocated scl only")
 
+    region = sub.add_parser("region", help="Save or list reusable local boundaries")
+    boundaries = region.add_subparsers(dest="operation", required=True)
+    create = boundaries.add_parser("add", allow_abbrev=False)
+    create.add_argument("name")
+    _boundary_options(create)
+    boundaries.add_parser("list")
     query = sub.add_parser(
-        "query", allow_abbrev=False, help="Query registered series by a point and a UTC date range"
+        "query", allow_abbrev=False, help="Query registered series by point or region and UTC date range"
     )
-    query.add_argument("--lon", required=True, type=float)
-    query.add_argument("--lat", required=True, type=float)
+    _boundary_options(query, saved=True)
+    query.add_argument("--lon", type=float)
+    query.add_argument("--lat", type=float)
     query.add_argument(
         "--window-m", default=0, type=int, help="Full window width in metres, zero for one cell"
     )
@@ -106,7 +135,7 @@ def parser():
     method.add_argument(
         "--build",
         action="store_true",
-        help="Review a bounded build and automatic registration for seven sources with --online",
+        help="Build a region from registered grids offline, or preview a capped build with --online",
     )
     method.add_argument(
         "--point-cube",
@@ -162,18 +191,34 @@ def dispatch(args):
             if args.operation == "list":
                 return client.inventory()
             return client.add(args.kind, args.root, old_roots=args.old_roots, also=args.also)
+        case "region":
+            if args.operation == "list":
+                return client.regions()
+            return client.add_region(args.name, _boundary(client, args))
         case "query":
             if client.workspace is None:
                 raise ValueError("Pass --workspace before query")
+            aoi = _boundary(client, args)
+            regional = aoi is not None
+            if regional:
+                if args.lon is not None or args.lat is not None or args.window_m or args.point_cube:
+                    raise ValueError("Choose a point or one region, without a point window")
+            else:
+                if args.lon is None or args.lat is None:
+                    raise ValueError("Specify both --lon and --lat or one region")
+                aoi = client.point(args.lon, args.lat, args.window_m)
             if args.build and not args.online:
-                raise ValueError("--build requires --online")
+                if not regional:
+                    raise ValueError("--build requires --online for a point")
+                if args.compare or args.plan or args.coverage:
+                    raise ValueError("Use --build separately from read-only views")
             if args.point_cube and not args.online:
                 raise ValueError("--point-cube requires --online")
             if (args.confirm is not None or args.max_mib is not None) and not args.online:
                 raise ValueError("--confirm and --max-mib require --online")
             if args.max_mib is not None and args.confirm is None:
                 raise ValueError("--max-mib requires a reviewed --confirm JOB_ID")
-            action = client.timeseries
+            action = client.build_region if regional and args.build else client.timeseries
             options = {"point_cube": args.point_cube, "build": args.build} if args.online else {}
             if args.confirm is not None:
                 action = client.handoff
@@ -187,7 +232,7 @@ def dispatch(args):
             elif args.coverage:
                 action = client.coverage
             return action(
-                client.point(args.lon, args.lat, args.window_m),
+                aoi,
                 args.start,
                 args.end,
                 args.variables,

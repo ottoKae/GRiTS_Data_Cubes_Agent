@@ -60,7 +60,7 @@ def _band(z, groups, indices, x, y, kind, name):
     return data, valid
 
 
-def read_landsat(root, aoi, start, end, requested, tile):
+def read_landsat(root, aoi, start, end, requested, tile, *, region=None):
     import numpy as np
     from landsat_grits.bands import PRODUCTS as SPECS
     from landsat_grits.grid import GridSpec
@@ -68,6 +68,7 @@ def read_landsat(root, aoi, start, end, requested, tile):
     from landsat_grits.storage import SceneStore
 
     results = {}
+    empty = set()
     for path, meta, keys in stores(root):
         keys = keys & requested
         if not keys:
@@ -81,10 +82,15 @@ def read_landsat(root, aoi, start, end, requested, tile):
         if tile and tile != grid.tile_id:
             continue
         try:
-            w = _window(grid, dict(aoi, window_m=0) if mss else aoi)
-        except OutsideGrid:
+            w = _window(grid, dict(aoi, window_m=0) if mss else aoi, region=region)
+        except OutsideGrid as exc:
+            if region is not None:
+                from .area_grid import NoCentres
+
+                if isinstance(exc, NoCentres):
+                    empty.update(keys)
             continue
-        for key in keys:
+        for key in sorted(keys):
             group = results.setdefault(
                 key,
                 {
@@ -95,7 +101,7 @@ def read_landsat(root, aoi, start, end, requested, tile):
                     "records": [],
                 },
             )
-            if group["grid"] != w or group["tile"] != grid.tile_id:
+            if region is None and (group["grid"] != w or group["tile"] != grid.tile_id):
                 raise ValueError("Landsat scenes are on different grids")
         # The pinned producer's read-only open checks the full grid, bands and commit lengths.
         # Do not call list_scenes here. It creates a lock file even for immutable snapshots.
@@ -109,42 +115,61 @@ def read_landsat(root, aoi, start, end, requested, tile):
             raise ValueError("Unexpected Landsat platform or collection")
         if not scenes:
             continue
-        indices = [r["index"] for r in scenes]
-        x = slice(w["col"], w["col"] + w["size"])
-        y = slice(w["row"], w["row"] + w["size"])
+        if region is not None:
+            from .area_grid import MAX_CELLS
 
-        band = partial(_band, z, store.groups, indices, x, y)
+            y, x = w["region"].slices
+            block = max(1, MAX_CELLS // w["region"].inside.size)
+        else:
+            x = slice(w["col"], w["col"] + w["size"])
+            y = slice(w["row"], w["row"] + w["size"])
+            block = len(scenes)
+        for first in range(0, len(scenes), block):
+            subset = scenes[first : first + block]
+            indices = [r["index"] for r in subset]
+            band = partial(_band, z, store.groups, indices, x, y)
 
-        red, valid = band("optical", "red")
-        pixel, pixel_ok = band("qa", "qa_pixel")
-        saturation, sat_ok = band("qa", "qa_radsat")
-        valid &= pixel_ok & sat_ok & (saturation == 0) & ((pixel & (1 if mss else 63)) == 0)
-        values = {"landsat.mss_red_dn" if mss else "landsat.red": (red, valid)}
-        if "landsat.ndvi" in keys:
-            nir, nir_ok = band("optical", "nir08")
-            total = nir + red
-            ratio = np.divide(nir - red, total, out=np.zeros_like(red), where=total > 0)
-            values["landsat.ndvi"] = (ratio, valid & nir_ok & (total > 0))
-        if store._read_commits() != commits:
-            raise ValueError("Landsat archive changed during the query")
-        for key in keys:
-            data, mask = values[key]
-            for i, scene in enumerate(scenes):
-                results[key]["records"].append(
-                    _summary(
-                        scene["time"][:10],
-                        data[i],
-                        mask[i],
-                        utc=scene["time"],
-                        id=scene["scene_id"],
-                        product=product,
-                        platform=scene["platform"],
-                        track=scene["track"],
-                    )
-                )
+            red, valid = band("optical", "red")
+            pixel, pixel_ok = band("qa", "qa_pixel")
+            saturation, sat_ok = band("qa", "qa_radsat")
+            valid &= pixel_ok & sat_ok & (saturation == 0) & ((pixel & (1 if mss else 63)) == 0)
+            values = {"landsat.mss_red_dn" if mss else "landsat.red": (red, valid)}
+            if "landsat.ndvi" in keys:
+                nir, nir_ok = band("optical", "nir08")
+                total = nir + red
+                ratio = np.divide(nir - red, total, out=np.zeros_like(red), where=total > 0)
+                values["landsat.ndvi"] = (ratio, valid & nir_ok & (total > 0))
+            if store._read_commits() != commits:
+                raise ValueError("Landsat archive changed during the query")
+            for key in sorted(keys):
+                data, mask = values[key]
+                for i, scene in enumerate(subset):
+                    meta = {
+                        "utc": scene["time"],
+                        "id": scene["scene_id"],
+                        "product": product,
+                        "platform": scene["platform"],
+                    }
+                    stamp = scene["time"][:10]
+                    if region is not None:
+                        # Landsat arrays use x, y. All output arrays use north-up y, x.
+                        region.emit(
+                            key,
+                            w["region"],
+                            stamp,
+                            data[i].T,
+                            mask[i].T,
+                            tile=grid.tile_id,
+                            source_track=scene["track"],
+                            **meta,
+                        )
+                    else:
+                        results[key]["records"].append(
+                            _summary(stamp, data[i], mask[i], track=scene["track"], **meta)
+                        )
     for key in requested:
         if key.startswith("landsat."):
-            results.setdefault(key, {"status": "outside_grid"})
+            results.setdefault(key, {"status": "no_centres" if key in empty else "outside_grid"})
     for group in results.values():
         if "records" in group:
             group["records"].sort(key=lambda row: row["utc"])

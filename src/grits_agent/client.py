@@ -8,7 +8,7 @@ from datetime import date
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
-from . import series
+from . import areas, series
 from .discovery import discover
 from .manager import plan, updates
 
@@ -159,6 +159,24 @@ class GRiTS:
     plan = staticmethod(plan)
     updates = staticmethod(updates)
     discover = staticmethod(discover)
+    bbox = staticmethod(areas.bbox)
+    geojson = staticmethod(areas.geojson)
+
+    def add_region(self, name, geometry):
+        """Save a local WGS84 boundary, omitting all feature properties."""
+        return areas.save(self._index(), name, geometry)
+
+    def region(self, name):
+        return areas.load(self._index(), name)
+
+    def regions(self):
+        return areas.names(self._index())
+
+    def build_region(self, aoi, start, end, variables=None, *, tile=None, track=None):
+        """Create and register a verified spatial subset of existing native archives offline."""
+        from .regional import query
+
+        return query(self, aoi, start, end, variables, tile, track, build=True)
 
     @staticmethod
     def point(lon, lat, window_m=0):
@@ -270,12 +288,35 @@ class GRiTS:
 
         state = self._inventory()
         issue = _s2_issue(self._roots())
-        return {
+        result = {
             "inputs": self._status(state),
             "reader_issues": {"s2.ndvi": issue} if issue else {},
             "variables": self._variables(state),
             "plannable": sorted(PRODUCTS),
         }
+        if self.workspace is not None:
+            folder = self._index()
+            if (folder / "boundaries").exists():
+                result["regions"] = self.regions()
+            if (folder / "areas").exists():
+                from .area_store import registrations
+
+                result["regional_batches"] = [
+                    {
+                        key: e[key]
+                        for key in (
+                            "job_id",
+                            "region_id",
+                            "origin",
+                            "variables",
+                            "start",
+                            "end_exclusive",
+                            "records",
+                        )
+                    }
+                    for _, e in registrations(folder)
+                ]
+        return result
 
     def available_variables(self):
         """List only variable names. A registration does not promise coverage."""
@@ -360,17 +401,27 @@ class GRiTS:
         from .online import lookup, validate
 
         folder = self._index()
-        aoi = self.point(**aoi)
-        aoi.update(lon=float(aoi["lon"]), lat=float(aoi["lat"]))
+        region = None
+        if "type" in aoi:
+            if point_cube or (job_id and not build):
+                raise ValueError("Review and confirm a region with --build, without --point-cube")
+            aoi = region = self.geojson(aoi)
+        else:
+            aoi = self.point(**aoi)
+            aoi.update(lon=float(aoi["lon"]), lat=float(aoi["lat"]))
         validate(aoi, variables, tile, track, job_id, max_mib)
         if build and job_id and max_mib is None:
             raise ValueError("Build confirmation requires --max-mib")
         if point_cube and job_id and max_mib is None:
             raise ValueError("Point cube confirmation requires --max-mib")
         result = self._read(aoi, start, end, variables, tile, track, planning=True, online=True)
-        return lookup(result, folder, job_id, max_mib, point_cube=point_cube, build=build)
+        return lookup(result, folder, job_id, max_mib, point_cube=point_cube, build=build, region=region)
 
     def _read(self, aoi, start, end, variables, tile, track, *, planning, online=False):
+        if "type" in aoi:
+            from .regional import query
+
+            return query(self, aoi, start, end, variables, tile, track, planning=planning, online=online)
         aoi = self.point(**aoi)
         if _day(start) >= _day(end):
             raise ValueError("Start must precede the exclusive end")
@@ -455,6 +506,18 @@ class GRiTS:
     def _native(self, roots, aoi, start, end, requested, tile, track):
         from .native import query
 
+        return query(
+            roots,
+            aoi,
+            start,
+            end,
+            requested,
+            tile=tile,
+            track=track,
+            root_map=self._root_map(roots, requested),
+        )
+
+    def _root_map(self, roots, requested):
         root_map = {}
         if "s2.ndvi" in requested and "scl" in roots:
             _check("scl", roots["scl"])
@@ -463,7 +526,7 @@ class GRiTS:
                 root_map = {
                     _local(old): roots[k] for old, k in zip(entry["old_roots"], ("s2", "scl"), strict=True)
                 }
-        return query(roots, aoi, start, end, requested, tile=tile, track=track, root_map=root_map)
+        return root_map
 
     def coverage(self, aoi, start, end, variables=None, **kwargs):
         result = self.timeseries(aoi, start, end, variables, **kwargs)
@@ -473,11 +536,9 @@ class GRiTS:
 
     def compare(self, aoi, start, end, variables=None, **kwargs):
         """Compare UTC months of accepted labels without combining values or changing grids."""
-        if variables is None:
-            variables = self.available_variables()
-        if len(variables) < 2:
-            raise ValueError("Choose at least two series")
         result = self.timeseries(aoi, start, end, variables, **kwargs)
+        if len(result["series"]) < 2:
+            raise ValueError("Choose at least two series")
         groups = result["series"]
         missing = [name for name, item in groups.items() if item["status"] == "missing_input"]
         passed = []
@@ -492,6 +553,8 @@ class GRiTS:
             return dict(result, status="missing_input", missing=missing)
         if any(item["status"] == "outside_grid" for item in groups.values()):
             return dict(result, status="outside_grid")
+        if any("pass_months" not in g for g in groups.values()):
+            return dict(result, status="incomplete")
         return dict(
             result,
             rule="At least one accepted label per UTC month in the requested range",
