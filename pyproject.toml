@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "grits-data-cubes-agent"
-version = "0.1.0rc9"
-description = "Local GRiTS projects, download plans, data cubes and an offline explorer"
+version = "0.1.0rc10"
+description = "Local GRiTS projects, data cubes and an interactive explorer"
 readme = "README.md"
 requires-python = ">=3.12"
 license = "LicenseRef-GRiTS-Noncommercial-1.0"
@@ -47,7 +47,7 @@ grits = "grits_agent.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-grits_agent = ["*.json", "*.csv", "explorer.html"]
+grits_agent = ["*.json", "*.csv", "*.html", "*.css", "*.js"]
 
 [tool.ruff]
 line-length = 110

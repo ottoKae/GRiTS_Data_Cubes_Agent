@@ -4,7 +4,7 @@
 <h1 align="center">GRiTS Agent</h1>
 <p align="center">
   <strong>One installation for exploring Earth observations across space and time</strong><br>
-  <em>Gridded Time Series · Python · CLI · Offline Explorer · Optional AI</em>
+  <em>Gridded Time Series · Python · CLI · Explorer · Optional AI</em>
 </p>
 <p align="center">
   <a href="pyproject.toml"><img src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&amp;logoColor=white" width="95" alt="Python 3.12"></a>
@@ -18,7 +18,7 @@
 
 🛰️ **Find a product.** Search 12 independently maintained tools. Install just the ones you need from one command line.<br>
 📦 **Read a time series.** Query a point, a rectangle, a district or a polygon across local cubes.<br>
-🔎 **Build without AI.** Use Python or the CLI to review gaps and download from seven sources. Open the maps and time series in [GRiTS Explorer](docs/PROJECTS.md).
+🔎 **Work without AI.** Browse local cubes and download from seven sources in [GRiTS Explorer](docs/PROJECTS.md#interactive-explorer), Python or the CLI.
 
 ## Shenzhen Bay time series
 
@@ -45,7 +45,7 @@ USGS Landsat. NASA OPERA, HLS, Black Marble and lidar products. Planet Labs scen
 
 ```mermaid
 flowchart TD
-    U["Python scripts or CLI"] --> P["GRiTS Project<br/>project.yaml"]
+    U["Explorer · Python · CLI"] --> P["GRiTS Project<br/>project.yaml"]
     P --> F["Check local coverage and QC"]
     F --> B["Build from local archives"]
     F -. "Online opt-in" .-> O["Catalogue preview"]
@@ -53,7 +53,7 @@ flowchart TD
     B --> L[("Verified local cubes<br/>Zarr v3 · Parquet")]
     R --> L
     L --> Q["Series by grid and time"]
-    Q --> E["GRiTS Explorer<br/>Offline maps and charts"]
+    Q --> E["Explorer<br/>Map and time series"]
     Q --> V["Python · CSV"]
     A["Optional AI assistant"] -->|"Read-only MCP"| Q
     classDef hub fill:#ffede0,stroke:#d96916,color:#5b2d00,stroke-width:2px
@@ -140,15 +140,17 @@ Keep a missing input, an empty time slot and a rejected observation separate. A 
 
 ## Quick start
 
-**Try five years in two commands after installation.** Use Python 3.12 in a fresh environment. The `regions` extra includes the local readers for the demo. This example needs no AI model, MCP server, data account or internet connection after installation.
+**Open a five-year demo.** Use Python 3.12 in a fresh environment. The `regions` extra includes the local readers for the demo. This example needs no AI model, MCP server, data account or internet connection after installation.
 
 ```sh
 python -m pip install "grits-data-cubes-agent[regions] @ https://github.com/ottoKae/GRiTS_Data_Cubes_Agent/archive/refs/heads/main.zip"
 grits project demo field
-grits explore field
+grits explorer --catalog-root field
 ```
 
-**GRiTS Explorer** opens a self-contained local HTML file. Select a date to see its map and QC, switch variables and export a CSV. The demo uses **synthetic** observations with gaps. For the published Shenzhen Bay flags, run `grits shenzhen`.
+In **Local cubes**, play the five years of **synthetic** observations, switch grids or export a time series. In **Download**, draw a rectangle or load a GeoJSON boundary, search online and confirm a capped transfer. [Explorer setup and data access](docs/PROJECTS.md#interactive-explorer)
+
+Use `grits explore field` for a portable offline snapshot or `grits shenzhen` for the published Shenzhen Bay quality flags.
 
 **Start a real project** with a small rectangle. These two steps save the boundary, UTC dates and a cumulative 100 MiB ceiling, then check local gaps offline.
 
@@ -209,7 +211,7 @@ For full-resolution point and region jobs, see [point builds](docs/USAGE.md#poin
 
 ## AI Agent
 
-Optional. Installing the `agent` extra enables natural-language queries. A connected project can expose `project_status`. Only Python and the CLI can authorize transfers.
+Optional. Installing the `agent` extra enables natural-language queries. A connected project can expose `project_status`. Confirm transfers in Explorer, Python or the CLI. MCP stays read-only.
 
 Ask an MCP-capable assistant *“How many months did HLS add to the Shenzhen Bay S2 sample? Show the overlap and the gaps.”* Its `shenzhen_coverage` tool recomputes **31 additional months**, 53 shared months and 19 gaps.
 

@@ -47,7 +47,7 @@ def _scope(task):
     )
 
 
-def preview(project, online):
+def preview(project, online, *, persist=True):
     if type(online) is not bool:
         raise TypeError("Set online=True only for public catalogue lookups")
     tasks, jobs = [], []
@@ -101,7 +101,8 @@ def preview(project, online):
     }
     if online:
         answer["checked_utc"] = datetime.now(UTC).isoformat(timespec="seconds")
-        _write(project.index / "project-preview.json", json.dumps(answer, allow_nan=False))
+        if persist:
+            _write(project.index / "project-preview.json", json.dumps(answer, allow_nan=False))
     return answer
 
 
@@ -115,7 +116,7 @@ def reviewed(project):
     return data
 
 
-def download(project, job_ids, max_mib):
+def download(project, job_ids, max_mib, *, before_job=None):
     if isinstance(job_ids, str):
         job_ids = [job_ids]
     if (
@@ -158,6 +159,15 @@ def download(project, job_ids, max_mib):
     tasks = dict(work)
     receipts, charged = [], 0
     for key in job_ids:
+        if before_job is not None:
+            progress = {
+                "source": jobs[key]["source"],
+                "done": len(receipts),
+                "total": len(job_ids),
+                "charged_bytes": charged,
+            }
+            if before_job(progress) is False:
+                return {"jobs": receipts, "charged_bytes": charged, "budget": project.budget, "stopped": True}
         cap = min(max_mib * MIB - charged, project.budget["remaining_bytes"]) // MIB
         if cap < 1:
             raise ValueError("Transfer cap reached. Review the remaining project jobs.")

@@ -1,0 +1,64 @@
+<main class="viewer">
+<header>
+  <div class="brand">
+    <svg width="30" height="30" viewBox="0 0 48 48" aria-hidden="true">
+      <circle cx="24" cy="24" r="21" fill="#062861" stroke="#fc872b" stroke-width="2.5"/>
+      <path d="M12 21 24 14 36 21 24 28Z" fill="#b7f0ff"/>
+      <path d="M12 22 23.5 29 23.5 41 12 34Z" fill="#42b9ed"/>
+      <path d="M24.5 29 36 22 36 34 24.5 41Z" fill="#2483c6"/>
+      <path d="M18 18 30 25 30 37M30 18 18 25 18 37M12 28 24 35 36 28" stroke="#09254b" fill="none" stroke-width="1"/>
+      <path d="M4 26Q17 10 42 8" stroke="#ff9339" stroke-width="2" fill="none"/>
+      <circle cx="42" cy="8" r="2.6" fill="#ff872b" stroke="#fff"/>
+    </svg>
+    <div>GRi<b>TS</b> <span>Explorer</span></div>
+  </div>
+  <div class="tools"><span class="live" id="local"></span><button id="lang"></button></div>
+</header>
+<div id="heading" class="row between">
+  <div id="intro">
+    <div class="row"><h1 id="title"></h1><span id="tag" hidden></span></div>
+    <div class="meta"><span id="interval"></span><span id="extent"></span></div>
+  </div>
+  <div id="totals"></div>
+</div>
+<div id="workspace">
+  <section class="panel" id="spatial">
+    <div class="row between"><h2 id="mapTitle"></h2><span class="stamp" id="northArrow">N ↑</span></div>
+    <canvas id="map" role="img"></canvas>
+    <div id="legend" class="row">
+      <div class="range" id="color"><span id="low"></span><div id="ramp"></div><span id="high"></span></div>
+      <div class="keys"><span id="bad" style="--swatch:#807084"></span><span id="out" style="--swatch:#334555"></span></div>
+    </div>
+    <p class="note" id="grid"></p>
+  </section>
+  <section class="panel" id="temporal">
+    <div id="layers"><h2 id="timeline"></h2><select id="variable"></select><button id="download">↓ CSV</button></div>
+    <select id="partition" hidden></select>
+    <div class="note" id="product"></div>
+    <div id="metrics">
+      <div><small id="valueLabel"></small><strong id="value"></strong></div>
+      <div><small id="rateLabel"></small><strong id="rate"></strong></div>
+      <div><small id="validLabel"></small><strong id="valid"></strong></div>
+    </div>
+    <canvas id="plot" role="img" tabindex="0"></canvas>
+    <div id="when" class="row between"><strong class="stamp" id="date"></strong><small id="quality"></small></div>
+    <div class="controls">
+      <button id="play" aria-pressed="false">▶</button><button id="prev">‹</button><input type="range" min="0" value="0" id="scrub"><button id="next">›</button>
+    </div>
+    <p class="note" id="readout" aria-live="polite"></p>
+    <div id="empty" hidden><h2 id="emptyTitle"></h2><p id="emptyText"></p>
+      <code>grits project plan<br>grits project build<br>grits explore</code><p id="emptyNext"></p>
+    </div>
+  </section>
+</div>
+<section class="panel" id="calendar">
+  <div class="row between">
+    <h2 id="calendarTitle"></h2>
+    <div class="keys"><span id="accepted" class="ok"></span><span id="failed" class="rejected"></span>
+      <span id="missing" class="absent"></span></div>
+  </div>
+  <div id="matrix"></div>
+  <details class="note"><summary id="aboutQc"></summary><p id="caption"></p></details>
+</section>
+<footer><span id="budget"></span><span id="snapshot"></span></footer>
+</main>

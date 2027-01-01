@@ -103,6 +103,30 @@ def _validate(cfg):
     validate({"type": "region"}, keys, cfg.get("tile"), cfg.get("track"), None, None)
 
 
+def _settings(geometry, start, end, variables, *, name, alias=None, budget_mib=0, tile=None, track=None):
+    """Use the same normalized identity for a preview and its eventual project."""
+    info = areas.describe(geometry)
+    alias = alias if alias is not None else "area-" + info["region_id"][:12]
+    config = {
+        "schema": SCHEMA,
+        "name": name,
+        "region": alias,
+        "region_id": info["region_id"],
+        "start": start,
+        "end": end,
+        "variables": variables,
+        "budget_mib": budget_mib,
+    }
+    if tile is not None:
+        config["tile"] = tile
+    if track is not None:
+        config["track"] = track
+    if isinstance(variables, tuple):
+        config["variables"] = list(variables)
+    _validate(config)
+    return config
+
+
 class Project:
     """Open a saved project. Use create() once on a new or initialized workspace."""
 
@@ -145,25 +169,18 @@ class Project:
                 raise ValueError("Choose supported --sources or --variables")
             variables = [key for source in sources for key in DEFAULTS[source]]
         geometry = db.region(area) if isinstance(area, str) else db.geojson(area)
-        info = areas.describe(geometry)
-        alias = area if isinstance(area, str) else "area-" + info["region_id"][:12]
-        config = {
-            "schema": SCHEMA,
-            "name": name if name is not None else db.workspace.name,
-            "region": alias,
-            "region_id": info["region_id"],
-            "start": start,
-            "end": end,
-            "variables": variables,
-            "budget_mib": budget_mib,
-        }
-        if tile is not None:
-            config["tile"] = tile
-        if track is not None:
-            config["track"] = track
-        if isinstance(variables, tuple):
-            config["variables"] = list(variables)
-        _validate(config)
+        config = _settings(
+            geometry,
+            start,
+            end,
+            variables,
+            name=name if name is not None else db.workspace.name,
+            alias=area if isinstance(area, str) else None,
+            budget_mib=budget_mib,
+            tile=tile,
+            track=track,
+        )
+        alias = config["region"]
         text = _yaml(config)
         db.init()
         if not isinstance(area, str):
@@ -200,12 +217,12 @@ class Project:
             raise ValueError("Demo projects are offline only")
         return preview(self, online)
 
-    def download(self, job_ids, *, max_mib):
-        """Recheck a reviewed selection and apply one transfer cap to the entire call."""
+    def download(self, job_ids, *, max_mib, before_job=None):
+        """Apply one cap, calling before_job(progress) before each job. Return False there to stop."""
         from .project_plan import download
 
         self._current()
-        return download(self, job_ids, max_mib)
+        return download(self, job_ids, max_mib, before_job=before_job)
 
     def _build_task(self, task, refresh):
         from . import area_store, regional

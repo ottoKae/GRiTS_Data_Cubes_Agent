@@ -20,6 +20,7 @@ grits-explorer*.html
 /data/
 /local-exports/
 /agent-workspace/
+/grits-projects/
 *.env
 .env.*
 .netrc

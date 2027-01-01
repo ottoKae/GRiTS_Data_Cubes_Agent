@@ -404,3 +404,46 @@ def test_interrupted_project_transfer_reserves_unknown_bytes_across_entry_points
     with pytest.raises(ValueError, match="budget"):
         db.handoff(*args, build=True, job_id=job["job_id"], max_mib=1)
     assert sum(samples.requests) == before and project.budget["attempts"] == 1
+
+
+def test_explorer_confirms_rechecks_and_registers_without_copying_inputs(client):
+    from grits_agent.library import Library, Problem
+
+    db, samples = client
+    four_sources(samples)
+    folder = db.workspace / "library"
+    lib = Library(folder)
+    params = {
+        "name": "Subset",
+        "area": AREA,
+        "start": START,
+        "end": END,
+        "variables": KEYS,
+        "tile": TILE,
+        "track": TRACK,
+        "budget_mib": 16,
+    }
+    review = lib.plan(params=params)
+    jobs = [j["job_id"] for j in review["jobs"]]
+    assert len(jobs) == 4 and not samples.requests and not list(folder.iterdir())
+    states = []
+
+    def stop_after_one(progress):
+        states.append(progress)
+        return progress["done"] == 0
+
+    result = lib.download(review["ticket"], jobs, 16, before_job=stop_after_one)
+    assert len(states) == 2 and result["stopped"]
+    assert states[-1]["charged_bytes"] == sum(samples.requests) > 0
+    assert len(result["jobs"]) == 1 and result["jobs"][0]["status"] == "registered"
+    (item,) = lib.catalog()["items"]
+    assert item["id"] == result["item"]["id"]
+    with pytest.raises(Problem, match="expired"):
+        lib.download(review["ticket"], jobs, 16)
+    remaining = lib.plan(key=item["id"])
+    rest = [j["job_id"] for j in remaining["jobs"]]
+    assert len(rest) == 3
+    complete = lib.download(remaining["ticket"], rest, remaining["budget"]["remaining_bytes"] // 2**20)
+    assert complete["budget"]["charged_bytes"] == sum(samples.requests) <= 16 * 2**20
+    assert all(v["records"] == 1 for v in lib.view(item["id"])["series"].values())
+    assert not lib.plan(key=item["id"])["jobs"]

@@ -4,6 +4,33 @@
 
 A project is one local workspace with a fixed region, UTC interval, variables and cumulative product budget. Use the CLI from a shell or import `Project` in an ordinary Python program. Neither route requires a language model, MCP, cloud agent or running server.
 
+## Interactive Explorer
+
+Install `.[regions]` in a Python 3.12 environment and start the local UI. The UI, CLI and ordinary Python scripts share the same projects, quality checks and product limits. All three work without an AI model.
+
+```sh
+grits explorer grits-projects
+```
+
+The browser opens automatically. New projects go in the first directory, which defaults to `grits-projects` under the current directory. Repeat `--catalog-root PATH` to add read-only folders. Use `--no-open` to print a private local link, or `--port` to choose a port. Keep the terminal open. Press Ctrl+C to stop the service.
+
+### Local cubes
+
+* Use **Add folder** to select a trusted project, native archive or parent folder. The picker uses Tk. Use `--catalog-root` if the picker is unavailable. Only the chosen locations and their immediate children are checked. A complete archive appears once.
+* Select a project or registered named region for maps, playback, time series, a monthly QC calendar and CSV export. Point cubes show observations at the original coordinates. In an empty library you can create a synthetic five-year demo.
+* Select a native archive, review its dates, tile or orbit, then choose a small area and **Build offline**. The original files stay in place. Pair S2 with its SCL companion. Catalogue entries describe metadata. Check actual observations for quality. For S1 and S2 archives install the `native` extra. Landsat, NTL and S3 each have a matching reader extra.
+* **Download for this area** starts a separate project. To fill gaps in an existing project with remaining credit, open it as the writable folder or an immediate child and choose **Check gaps**. Synthetic projects stay offline.
+
+### Download
+
+1. Draw on the coordinate grid or current project preview, enter WGS84 bounds, or load a GeoJSON polygon. A collection lets you select an individual district. Maps are for orientation. **Online map** requests visible tiles from [OpenStreetMap](https://www.openstreetmap.org/copyright).
+2. Select sources and variables. Both dates in the UI are inclusive UTC days. Explorer adds one day to the last date for the project's exclusive end. S1 and HLS downloads require whole calendar months. Expand the tile and track options if needed.
+3. Set the cumulative project limit and choose **Search online**. Catalogue services can receive search bounds or tiles, dates and products. Check candidates, grids and dates. Range reads may have no advance size estimate. For more than 128 initial work units, narrow the interactive request or use the scripts below.
+4. Prepare the selected independent tools, for example with `grits install s2 --apply`. Starting Explorer with `--allow-install` also offers separate confirmation for a pinned software installation. Software traffic is separate. For NTL or S3, also install the matching reader extra in the app's Python environment. Configure [product credentials](USAGE.md#online) locally.
+5. Select jobs, set one limit across the selection and choose **Review download**. Only the final confirmation starts the transfer. Previews expire after 30 minutes and are single-use. Explorer rechecks the catalogue and remaining budget. For multiple jobs, **Stop after this job** preserves completed registrations.
+
+Choose **View cube** to see the result. Closing a tab leaves the task running while the terminal stays open. Reopen and refresh the library for completed work. Check receipts and outstanding reservations before retrying. See [security and privacy](../SECURITY.md#interactive-explorer).
+
 ## Open your first map
 
 Use Python 3.12. From a checkout run `python -m pip install ".[regions]"`, or install the package from [the README](../README.md#quick-start). The following commands run offline in an empty folder. The five years of synthetic S2, HLS and S1 labels illustrate gaps and quality checks. Keep the demo separate from real work.
@@ -15,7 +42,7 @@ grits explore field
 grits project series field --variable s2.ndvi --csv field/ndvi.csv
 ```
 
-Select a variable and, where offered, a grid or orbit. Choose an observation on the curve or move with the arrow keys. The map, valid count and median follow that selection. The month strip can also select an empty month. The top CSV button exports the current series. The CLI exports all grids, with one row per observation. Both exports include the grid ID, CRS, step and step unit (degrees or metres). For a headless machine use `grits explore field --no-open` or `grits project report field --output field/grits-explorer.html`. Open the generated file in a browser. Reports are snapshots. Regenerate after a build and choose a new file name.
+Select a variable and, where offered, a grid or orbit. Choose an observation on the curve or move with the arrow keys. The map, valid count and median follow that selection. The month strip can also select an empty month. The CSV button beside the variable selector exports the current series. The CLI exports all grids, with one row per observation. Both exports include the grid ID, CRS, step and step unit (degrees or metres). For a headless machine use `grits explore field --no-open` or `grits project report field --output field/grits-explorer.html`. Open the generated file in a browser. Reports are snapshots. Regenerate after a build and choose a new file name.
 
 ## Define a region once
 
