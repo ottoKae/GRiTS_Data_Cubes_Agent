@@ -4,7 +4,7 @@
 <h1 align="center">GRiTS Agent</h1>
 <p align="center">
   <strong>一次安装，按位置和时间查询多源遥感数据</strong><br>
-  <em>Gridded Time Series · Python · CLI · MCP</em>
+  <em>Gridded Time Series · Python · CLI · 离线 Explorer · 可选 AI</em>
 </p>
 <p align="center">
   <a href="pyproject.toml"><img src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&amp;logoColor=white" width="95" alt="Python 3.12"></a>
@@ -14,11 +14,11 @@
 
 <p align="center"><strong>简体中文</strong> · <a href="README.md">English</a></p>
 
-<p align="center"><a href="#深圳湾多源时间序列">深圳湾</a> · <a href="#选择数据工具">12 个工具</a> · <a href="#快速开始">快速开始</a> · <a href="docs/REGIONS.zh-CN.md">区域建库</a><br><a href="#ai-agent">AI Agent</a> · <a href="docs/specification/README.zh-CN.md">规范</a> · <a href="docs/LICENSING.zh-CN.md">非商业许可</a></p>
+<p align="center"><a href="#深圳湾多源时间序列">深圳湾</a> · <a href="#选择数据工具">12 个工具</a> · <a href="#快速开始">快速开始</a> · <a href="docs/PROJECTS.zh-CN.md">Project &amp; Explorer</a><br><a href="docs/REGIONS.zh-CN.md">区域建库</a> · <a href="#ai-agent">AI Agent</a> · <a href="docs/specification/README.zh-CN.md">规范</a> · <a href="docs/LICENSING.zh-CN.md">非商业许可</a></p>
 
 🛰️ **找工具**　从 12 个独立维护的项目中选择产品，在同一条命令行里按需安装。<br>
 📦 **查时序**　按坐标、矩形、行政区或多边形查询本地立方体。<br>
-🔎 **七源建库**　先核对本地缺口和线上数据，再逐项确认传输上限。Agent 在本地建库，核验通过后自动登记。
+🔎 **全程可不用 AI**　用 Python 或命令行检查缺口、限额下载和建库，在 [GRiTS Explorer](docs/PROJECTS.zh-CN.md) 联动查看地图与时序。
 
 ## 深圳湾多源时间序列
 
@@ -45,32 +45,30 @@ USGS Landsat、NASA OPERA、HLS、Black Marble 和激光雷达产品，Planet La
 
 ```mermaid
 flowchart TD
-    A["AI 助手"] -->|"只读 MCP"| G["GRiTS Agent"]
-    B["Python 或命令行"] --> G
-    G --> P["已验证的版本清单"]
-    G --> Q["点或区域 · 日期 · 变量"]
-    P -. "按需安装或更新" .-> R["各数据源工具"]
-    R --> C["点位、原生格网与区域子集"]
-    Q --> F["格网与质量检查"]
-    F --> D["本地空时段"]
-    D -. "按需联网" .-> O["目录查询与数据量估算"]
-    O -. "确认任务与限额" .-> R
-    C -->|"核验并登记"| L[("本地时序立方体")]
-    L -->|"按格网读取"| F
-    F --> V["按源返回时序"]
-    V --> M["比较共同合格的 UTC 月份"]
+    U["Python 脚本或命令行"] --> P["GRiTS Project<br/>project.yaml"]
+    P --> F["检查本地覆盖与质量"]
+    F --> B["本地建库或增量更新"]
+    F -. "主动联网" .-> O["目录检索与估算"]
+    O -. "确认任务与上限" .-> R["独立产品工具<br/>下载与建库"]
+    B --> L[("已核验的本地立方体<br/>Zarr v3 · Parquet")]
+    R --> L
+    L --> Q["按格网和时间读取"]
+    Q --> E["GRiTS Explorer<br/>离线地图与时序"]
+    Q --> V["Python · CSV"]
+    A["可选 AI 助手"] -->|"只读 MCP"| Q
     classDef hub fill:#ffede0,stroke:#d96916,color:#5b2d00,stroke-width:2px
     classDef read fill:#e6f5f4,stroke:#14857d,color:#114640
     classDef build fill:#eaf2fc,stroke:#426ba6,color:#172f56
-    class G,O hub
-    class Q,F,V,M,D read
-    class P,R,L,C build
+    class P,E hub
+    class U,F,Q,V read
+    class O,R,B,L,A build
 ```
 
-**统一入口，独立发版。** 每个工具仍在自己的仓库维护，Agent 通过[版本清单](src/grits_agent/versions.json)选用已验证的提交。虚线表示需要用户确认的步骤。MCP 可以展示计划，用户在命令行或 Python 中确认单项任务及限额。核验通过的新库与原有归档可一起查询。
+**一个项目，独立维护。** 区域、UTC 时间范围、变量和预算只需配置一次。普通程序就能运行整条流程。图中两条虚线分别需要确认在线检索与产品传输。各工具保留独立仓库，客户端按[已测版本](src/grits_agent/versions.json)调用。需要自然语言交互时，可选用只读 MCP。
 
 | 任务 | 当前能力 |
 | --- | --- |
+| [管理项目](docs/PROJECTS.zh-CN.md) | 保存区域，管理累计预算，按核验结果断点续建，在本地浏览器查看地图并导出时序 |
 | 管理工具 | 12 个工具、7 组任务组合，各用独立环境。运行 `grits update` [预览更新](docs/USAGE.zh-CN.md#更新已安装的工具) |
 | 检查缺口 | 对 19 个变量[核对本地库存](docs/USAGE.zh-CN.md#规划待检索时段)，按需[在线检索空时段](docs/USAGE.zh-CN.md#在线检索) |
 | [建立区域时序](docs/REGIONS.zh-CN.md) | 7 类来源共用一条边界，分别保留各自格网。按时间和格网读取有效像元数、中位数和质量掩膜 |
@@ -142,23 +140,39 @@ flowchart TD
 
 ## 快速开始
 
-建议使用独立的 Python 3.12 环境。基础客户端没有第三方运行时依赖。首次安装需要联网，下面的查询和安装预览均可离线运行。
+**安装后用两条命令看五年时序。** 建议新建 Python 3.12 环境。安装 `regions` 扩展后，演示可离线运行，无需大模型、MCP 服务或数据账户。
 
 ```sh
-python -m pip install "grits-data-cubes-agent @ https://github.com/ottoKae/GRiTS_Data_Cubes_Agent/archive/refs/heads/main.zip"
-grits shenzhen
-grits tools temperature
-grits install --profile optical
+python -m pip install "grits-data-cubes-agent[regions] @ https://github.com/ottoKae/GRiTS_Data_Cubes_Agent/archive/refs/heads/main.zip"
+grits project demo field
+grits explore field --lang zh
 ```
 
-最后一条命令只预览安装方案。需要安装某个工具并检查帮助时，再手动执行以下命令。数据访问、额度和订单由各工具管理。
+**GRiTS Explorer** 会打开独立的本地 HTML 文件。点选日期查看地图和质控，切换变量或导出 CSV。演示使用包含空缺的**模拟数据**。要复算已发布的深圳湾月度合格标记，运行 `grits shenzhen`。
+
+**创建自己的项目。** 下面以深圳湾小矩形为例，保存边界、UTC 时段和 100 MiB 累计上限，然后离线检查库存。
 
 ```sh
-grits install hls --apply
-grits run hls -- --help
+grits project init bay --bbox 113.9702 22.5269 113.9723 22.5280 --start 2025-11-01 --end 2025-12-01 --sources s2 hls --tile 49QHE --budget-mib 100
+grits project plan bay
 ```
+
+**不用 AI 也能下载。** 确认可以向公共目录服务发送检索范围、日期和产品后，运行 `grits project plan bay --online` 查看元数据。按[下载指南](docs/PROJECTS.zh-CN.md#用程序下载数据)安装所选工具，用命令行或 Python 确认任务及限额。数据源的账户和使用要求仍然适用。
 
 ## 脚本示例
+
+**用普通 Python 读演示项目。** 在 `field` 上一级目录运行。每行保留原始单位、格网标识、有效与覆盖数量，未通过的观测值为空。
+
+```python
+from grits_agent import Project
+
+project = Project("field")
+print(project.status()["series"]["s2.ndvi"])
+rows = project.series("s2.ndvi")
+print(rows[0]["stamp"], rows[0]["value"], rows[0]["valid"])
+```
+
+[Python 下载脚本](examples/project_download.py) · [复用归档、更新项目与导出结果](docs/PROJECTS.zh-CN.md)
 
 **复算深圳湾覆盖月份**。[公开标记表](src/grits_agent/shenzhen.csv)仅包含月份和两组是否合格的标记。
 
@@ -191,24 +205,11 @@ grits --workspace districts query --region bay --start 2025-11-14 --end 2025-11-
 
 此范围内有 144 个夜光像元中心、25 个 S3 格元中心和 1 个 ERA5 节点。这些是格网计数，观测是否存在、是否合格需另查。[选行政区、用 GeoJSON 建库并打开结果](docs/REGIONS.zh-CN.md)
 
-**先预览一天的数据。** 可以新建空工作区，也可以沿用已有登记的工作区。下面的查询会向公开目录发送坐标或所在格网、产品和待查时段，只读取元数据。
-
-```sh
-grits init study
-grits --workspace study query --lon 113.971149 --lat 22.527422 --start 2025-11-14 --end 2025-11-15 --variables ntl.a2 s3.lst era5.t2m --online --build
-```
-
-逐项核对空间范围。夜光取 10° 瓦片，S3 按 1° 单元建库，ERA5 取逐小时子集。ERA5 的全球文件大小仅供参考。[核对限额并确认单项建库](docs/USAGE.zh-CN.md#自动建库与登记)
-
-**同一坐标，七源联合规划。** S1、HLS 需要完整的 UTC 日历月，S2、Landsat 保留逐景时间。示例指定了瓦片和 S1 轨道。
-
-```sh
-grits --workspace study query --lon 113.971149 --lat 22.527422 --start 2025-11-01 --end 2025-12-01 --variables s1.vv s1.vh s2.ndvi hls.ndvi landsat.red landsat.ndvi ntl.a2 s3.lst era5.t2m --tile 49QHE --track 49QHE_ASCENDING_TK11 --online --build
-```
-
-任务返回 `status=registered` 后，去掉 `--online --build` 即可离线查时序。用 `--compare` 比较共同合格的月份。未通过质控的记录保留空值。[点位质控规则](docs/USAGE.zh-CN.md#point-cube) · [从已有下载离线建库](docs/USAGE.zh-CN.md#自动建库与登记)
+更多用法见[点位建库](docs/USAGE.zh-CN.md)与[原生格网下载](docs/REGIONS.zh-CN.md)。
 
 ## AI Agent
+
+可选模块。安装 `agent` 扩展后可使用自然语言查询。显式接入项目后可调用 `project_status`。下载确认只在命令行或 Python 中执行。
 
 可以向支持 MCP 的助手提问，*“深圳湾案例中，HLS 比 S2 多覆盖了几个月？请列出共同覆盖和缺口。”* 助手调用 `shenzhen_coverage` 实时复算，得到 **HLS 新增 31 个月**、共同合格 53 个月、两者均未合格 19 个月。
 

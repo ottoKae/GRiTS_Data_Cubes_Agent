@@ -1,6 +1,6 @@
 # 查询本地数据立方体
 
-[首页](../README.zh-CN.md) · [English](USAGE.md) · [AI 接入](AGENT.zh-CN.md) · [深圳湾方法](SHENZHEN.zh-CN.md) · [区域建库](REGIONS.zh-CN.md)
+[首页](../README.zh-CN.md) · [English](USAGE.md) · [AI 接入](AGENT.zh-CN.md) · [深圳湾方法](SHENZHEN.zh-CN.md) · [区域建库](REGIONS.zh-CN.md) · [项目与 Explorer](PROJECTS.zh-CN.md)
 
 ## 选择工具
 

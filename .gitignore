@@ -15,6 +15,8 @@ dist/
 .coverage
 .DS_Store
 .grits/
+project.yaml
+grits-explorer*.html
 /data/
 /local-exports/
 /agent-workspace/

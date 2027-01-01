@@ -7,6 +7,8 @@ description: Use GRiTS Agent to find satellite, weather and field products, chec
 
 Use the read-only **grits** MCP server. Match the user's language. Check which tools the host offers before planning a local read.
 
+For a connected GRiTS Project, use `project_status` if available. Distinguish registered counts, QC-only months, empty months and the last dated preview. Keep outstanding reservations in the budget. For a user who wants a standalone script, show the [ordinary Python and CLI workflow](../../../docs/PROJECTS.md). It needs no AI model or MCP server. Only the operator confirms transfers. Keep local maps and CSV files private.
+
 1. Identify the question, location, date range, time support and variable. Use `search_products` with a source ID or English term for the grid, unit, access and QC. A profile describes software, not local holdings.
 2. For Shenzhen Bay S2/HLS coverage in 2017–2025, call `shenzhen_coverage`. Months use YYYY-MM with an exclusive stop. Request details only for individual months. Report S2 only, HLS only, both, neither and the denominator. These are released pass flags. Never derive NDVI magnitudes from them. HLS can include Sentinel-2 scenes.
 3. For a tutorial use `demo_series` or `demo_overlap`. Label every number synthetic. If the user has a workspace and `local_catalog` is available, inspect registered variables. Use `local_case` only for case exports from that workspace.

@@ -1,6 +1,6 @@
 # 区域建库
 
-[首页](../README.zh-CN.md) · [English](REGIONS.md) · [登记本地数据](USAGE.zh-CN.md#原生格网) · [AI 接入](AGENT.zh-CN.md)
+[首页](../README.zh-CN.md) · [English](REGIONS.md) · [登记本地数据](USAGE.zh-CN.md#原生格网) · [AI 接入](AGENT.zh-CN.md) · [项目与 Explorer](PROJECTS.zh-CN.md)
 
 同一条边界在一套格网上可能包含数百个像元，在另一套格网上可能连一个节点都选不到。GRiTS 让各来源共用 WGS84 边界，分别保留空间位置、单位、UTC 时间标签和质量掩膜。
 

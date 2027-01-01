@@ -20,6 +20,8 @@ def _local_result(action, *args, **kwargs):
     try:
         data = action(*args, **kwargs)
         for group in data.get("series", {}).values():
+            if isinstance(group.get("records"), int):  # Project summaries contain counts only.
+                continue
             for row in group.get("records", []):
                 for key in (
                     "id",
@@ -108,6 +110,20 @@ def build_server(client: GRiTS, *, online=False):
                 import_module("numpy")
             if "s3" in catalog and find_spec("s3_grits") is not None:
                 import_module("s3_grits.grid")
+
+        if (client.workspace / "project.yaml").is_file():
+            from .project import Project
+
+            @server.tool(annotations=READ_ONLY, structured_output=True)
+            def project_status() -> dict[str, Any]:
+                """Summarize registered months, QC and the product budget. Never preview or download data."""
+
+                def summary():
+                    result = Project(client.workspace).status()
+                    result.pop("name")
+                    return result
+
+                return _local_result(summary)
 
         def location(lon, lat, window_m, region, bbox):
             if region is None and bbox is None:

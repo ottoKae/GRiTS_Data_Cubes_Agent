@@ -1,6 +1,6 @@
 # Query a local data cube
 
-[Home](../README.md) · [简体中文](USAGE.zh-CN.md) · [AI clients](AGENT.md) · [Shenzhen Bay methods](SHENZHEN.md) · [Regional cubes](REGIONS.md)
+[Home](../README.md) · [简体中文](USAGE.zh-CN.md) · [AI clients](AGENT.md) · [Shenzhen Bay methods](SHENZHEN.md) · [Regional cubes](REGIONS.md) · [Projects and Explorer](PROJECTS.md)
 
 ## Choose tools
 

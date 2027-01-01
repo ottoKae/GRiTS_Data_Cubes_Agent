@@ -1,6 +1,6 @@
 # 将 GRiTS 接入 AI 助手
 
-[首页](../README.zh-CN.md) · [English](AGENT.md) · [本地工作区](USAGE.zh-CN.md) · [安全说明](../SECURITY.md)
+[首页](../README.zh-CN.md) · [English](AGENT.md) · [本地工作区](USAGE.zh-CN.md) · [安全说明](../SECURITY.md) · [项目与 Explorer](PROJECTS.zh-CN.md)
 
 ## 接入一个客户端
 
@@ -43,6 +43,8 @@ codex mcp add grits-local -- /absolute/path/to/python -I -B -m grits_agent --wor
 这个服务另有 `local_catalog`、`query_series`、`local_case` 三个工具。先看覆盖和实际空间范围，获准后再看记录。工具省略源记录编号和原始路径，但坐标、变量名、单位、覆盖、日期和数值可能进入 AI 客户端。单变量的详细结果超过 250 条时需缩小时间范围。详细来源和报错请在本机命令行查看。元数据中不要填写凭据、个人信息或私有路径。
 
 `needs_selection` 表示需要从候选瓦片或轨道中选择，`outside_grid` 表示所选窗口、格元或最近气象节点超出归档范围。`missing_input` 表示缺少登记或输入文件，`outside_sample` 表示超出案例时段，`no_record` 表示无记录，`rejected` 表示已有记录但全部未通过质控，`partial` 表示合格与不可用的记录或月份并存。`pass` 可以含有效零值。ERA5 同时报告应有小时数和缺少的小时数。其他本地时序按返回记录计数，S3 另列未覆盖格元的过境次数。
+
+若工作区包含 `project.yaml`，还可调用只读的 `project_status` 查看已登记的标签月、质控和预算摘要。此工具不返回项目名称和边界。其他已授权的工作区工具仍可能返回位置或数值。项目初始化、下载、更新和导出均可[用普通程序完成](PROJECTS.zh-CN.md)，不需要配置 MCP。
 
 ### 用同一个坐标提问
 

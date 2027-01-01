@@ -79,7 +79,7 @@ def catalogues(roots, keys):
     return dict(sorted(result.items()))
 
 
-def rows(folder, region_id, keys, start, end, tile, track, *, intervals=None, current=None):
+def rows(folder, region_id, keys, start, end, tile, track, *, intervals=None, current=None, with_batch=False):
     for path, entry in registrations(folder, region_id):
         if (
             entry["start"] >= end
@@ -108,6 +108,8 @@ def rows(folder, region_id, keys, start, end, tile, track, *, intervals=None, cu
                     )
                 ):
                     intervals.setdefault(r["variable"], set()).add((entry["start"], entry["end_exclusive"]))
+                if with_batch:
+                    r["batch"] = path.name
                 yield r
 
 
@@ -118,10 +120,18 @@ def _frame_hash(values, valid, covered):
     return digest.hexdigest()
 
 
+def consistent(old, row):
+    if old is None:
+        return False
+    if any(old[k] != row[k] for k in ("frame_sha256", "metadata", "grid", "unit", "value")):
+        raise ValueError("Native observation conflicts with the registered region")
+    return True
+
+
 class Frames:
     """Collect one bounded native window at a time. Read-only queries never open a writer."""
 
-    def __init__(self, area, start, end, *, path=None, origin="archive"):
+    def __init__(self, area, start, end, *, path=None, origin="archive", existing=None):
         self.geometry = shapely.geometry.shape(area)
         self.info = describe(area)
         self.start, self.end, self.path = start, end, path
@@ -131,6 +141,8 @@ class Frames:
         self.parts = {}
         self.pending = {}
         self.seen = set()
+        self.existing = existing or {}
+        self.reused = 0
         if path is not None:
             path.mkdir()
             attrs = {
@@ -191,6 +203,9 @@ class Frames:
             "identity": identity,
             "frame_sha256": _frame_hash(values, valid, covered),
         }
+        if consistent(self.existing.get(identity), row):
+            self.reused += 1
+            return
         if self.path is not None:
             self._write(part, w, row, instant.timestamp(), values, valid, covered)
         self.rows.append(row)

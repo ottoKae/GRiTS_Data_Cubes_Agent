@@ -20,7 +20,7 @@ from rasterio.transform import from_origin
 from rasterio.warp import transform
 from test_point_cube import POINT, Response, s2_item
 
-from grits_agent import GRiTS, catalogues, manager, pixels, point_cube, ranges
+from grits_agent import GRiTS, Project, catalogues, manager, pixels, point_cube, ranges
 from grits_agent.point_assets import ASF, LP, PC
 
 START, END = "2025-11-01", "2025-12-01"
@@ -357,3 +357,50 @@ def test_confirmation_binds_polygon_and_budget_failure_stays_private(client):
     group = db.timeseries(AREA, *query)["series"]["s2.ndvi"]
     assert group["status"] == "rejected" and group["records"][0]["value"] is None
     assert not db.online_plan(AREA, *query, build=True)["jobs"]
+
+
+def test_download_projects_recheck_and_share_one_cap_without_mcp(client):
+    db, samples = client
+    four_sources(samples)
+    p = Project.create(db.workspace, AREA, START, END, KEYS, tile=TILE, track=TRACK, budget_mib=18)
+    assert not p.plan()["jobs"] and not samples.requests
+    plan = p.plan(online=True)
+    ids = [j["job_id"] for j in plan["jobs"]]
+    assert len(ids) == 4 and plan["estimated_bytes"] is None
+    assert not samples.requests and "provider_args" not in json.dumps(plan)
+    with pytest.raises(ValueError, match="minimum"):
+        p.download(ids, max_mib=2)
+    with pytest.raises(ValueError, match="budget"):
+        p.download(ids, max_mib=19)
+    with pytest.raises(ValueError, match="current project plan"):
+        p.download([ids[0], "0" * 24], max_mib=16)
+    assert not samples.requests
+    receipt = Project(db.workspace).download(ids, max_mib=16)
+    assert {r["source"] for r in receipt["jobs"]} == {"s1", "s2", "hls", "landsat"}
+    assert all(r["status"] == "registered" for r in receipt["jobs"])
+    assert 0 < receipt["charged_bytes"] == sum(samples.requests) <= 16 * 2**20
+    assert p.budget["charged_bytes"] == receipt["charged_bytes"]
+    assert p.budget["held_bytes"] == 0 and p.budget["attempts"] == 4
+    assert len(p.series()) == len(KEYS) and not p.build()["new_records"]
+    before = list(samples.requests)
+    with pytest.raises(ValueError, match="matching current job"):
+        p.download(ids[0], max_mib=2)
+    assert samples.requests == before and not p.plan(online=True)["jobs"]
+    assert p.status()["catalogue"]["jobs_for_review"] == 0
+
+
+def test_interrupted_project_transfer_reserves_unknown_bytes_across_entry_points(client):
+    db, samples = client
+    samples.sentinel(scl=8)
+    area = GRiTS.bbox(113.954, 22.512, 113.988, 22.542)
+    args = area, START, END, ["s2.ndvi"]
+    project = Project.create(db.workspace, *args, budget_mib=1)
+    (job,) = project.plan(online=True)["jobs"]
+    with pytest.raises(RuntimeError, match="budget"):
+        project.download(job["job_id"], max_mib=1)
+    before = sum(samples.requests)
+    assert 0 < before <= 2**20 and not project.series()
+    assert Project(db.workspace).budget["held_bytes"] == 2**20
+    with pytest.raises(ValueError, match="budget"):
+        db.handoff(*args, build=True, job_id=job["job_id"], max_mib=1)
+    assert sum(samples.requests) == before and project.budget["attempts"] == 1

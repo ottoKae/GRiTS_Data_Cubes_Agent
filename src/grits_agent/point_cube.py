@@ -226,7 +226,10 @@ def transfer(folder, job, rows, max_mib, *, region=None):
     index.mkdir(mode=0o700, exist_ok=True)
     if target.exists():
         raise ValueError("Already used job directory. Inspect the private receipt before retrying.")
+    from . import budget
+
     limit = max_mib * 2**20
+    debit = budget.reserve(folder, job["job_id"], max_mib)
     target.mkdir(parents=True, mode=0o700, exist_ok=False)
     review = dict(job, max_mib=max_mib)
     (target / "review.json").write_text(json.dumps(review, indent=2), encoding="utf-8")
@@ -239,13 +242,15 @@ def transfer(folder, job, rows, max_mib, *, region=None):
         failed = _local(target.with_name(f"{target.name}-failed-{time.time_ns()}"))
         _local(target).rename(failed)
         raise RuntimeError(f"{kind} cube not registered ({transfer['stage']}). Inspect {failed}")
-    return target, dict(
+    result = dict(
         review,
         mode="handoff",
         status="registered",
         transferred_bytes=transfer["bytes"],
         directory=target.relative_to(folder.parent).as_posix(),
     )
+    budget.settle(folder, debit, result)
+    return target, result
 
 
 def build(folder, job, rows, max_mib):
