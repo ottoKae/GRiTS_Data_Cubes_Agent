@@ -1,5 +1,12 @@
 # Changes
 
+## 0.1.0rc7
+
+* Add [seven-source build previews](docs/USAGE.md#build-and-register) with `--online --build` and Python `build=True`. Confirm one job with a positive MiB limit. Existing default workflows and `--point-cube` stay available.
+* Build and verify native NTL, S3 and ERA5 Zarr v3 and Parquet products in pinned environments. Preserve raw inputs, QC, time supports and manual registrations. Use `catalog build JOB_ID` to finish verified local downloads offline.
+* Combine ERA5 batches by native node and UTC hour. Reject duplicate hours and check full coverage before automatic publication. Handle long Windows staging paths and enforce the S3 path limit before transfer.
+* Keep MCP read-only. The optional online tool previews the new jobs without accepting confirmation or download arguments.
+
 ## 0.1.0rc6
 
 * Add [bounded point cubes](docs/USAGE.md#point-cube) for S1, S2, HLS and Landsat. Preview each product, confirm one job with a positive MiB limit and sample native science and quality layers. Existing provider workflows remain available.

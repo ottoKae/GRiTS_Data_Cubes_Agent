@@ -68,7 +68,9 @@ codex mcp add grits-online -- /absolute/path/to/python -I -B -m grits_agent --wo
 
 调用 `online_plan`，指定 `variables=["ntl.a2","s3.lst"]`、`start="2025-12-01"` 和 `end="2026-01-01"`。工具先核对本地记录。分开报告传输量未知、仅供参考和查询不完整的情况，说明每个工具实际能执行哪一步。任务编号不代表授权。MCP 无法确认任务、安装软件或下载数据。由用户在[命令行或 Python](USAGE.zh-CN.md#在线检索)中核对并确认。如果未提供此工具，请保留离线规划结果。
 
-若用户只需要一个点，可用 `point_cube=true` 预览 [S1、S2、HLS 或 Landsat 点位建库](USAGE.zh-CN.md#point-cube)。例如，要求“核对深圳湾这个点 2025 年 11 月的 VV、VH 和 HLS NDVI，按轨道列出候选和认证要求，先不要下载”。说明 `reference_bytes` 的含义，传输量未知时保留 `null`。请用户自行确认单项限额。登记成功后，用相同坐标、`window_m=0` 运行 `query_series`，逐源说明合格记录、缺口和共同月份。
+预览[七源建库](USAGE.zh-CN.md#自动建库与登记)时使用 `build=true`，窗口宽度为零。例如，“只预览深圳湾这个点在 2025 年 11 月 14 日的 A2 夜光、SLSTR 地表温度和 ERA5 气温。说明每项的空间范围、候选数和限额要求，先不要下载。” 选择 `ntl.a2`、`s3.lst` 和 `era5.t2m`，结束日设为 11 月 15 日。区分三者的空间尺度。ERA5 的 `reference_bytes` 指全球文件，逐小时子集的大小可能未知。用户在 MCP 之外确认并完成建库后，检查 `local_catalog`，再调用 `query_series`，分别报告未覆盖的过境、质控未通过的记录和缺失小时。
+
+仅预览点位产品时，可用 `point_cube=true` 预览 [S1、S2、HLS 或 Landsat 点位建库](USAGE.zh-CN.md#point-cube)。例如，要求“核对深圳湾这个点 2025 年 11 月的 VV、VH 和 HLS NDVI，按轨道列出候选和认证要求，先不要下载”。说明 `reference_bytes` 的含义，传输量未知时保留 `null`。请用户自行确认单项限额。登记成功后，用相同坐标、`window_m=0` 运行 `query_series`，逐源说明合格记录、缺口和共同月份。
 
 ## 断开服务
 

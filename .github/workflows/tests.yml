@@ -65,4 +65,4 @@ jobs:
           grits update aef
           grits run --command aef-grits-points aef -- --help
           grits run --command aef-grits-grid aef -- --help
-      - run: python -m pytest -q -p no:cacheprovider tests/test_producer_integration.py tests/test_native.py tests/test_exporters.py tests/test_point_series.py tests/test_point_build.py
+      - run: python -m pytest -q -p no:cacheprovider tests/test_producer_integration.py tests/test_native.py tests/test_exporters.py tests/test_point_series.py tests/test_point_build.py tests/test_batch_build.py

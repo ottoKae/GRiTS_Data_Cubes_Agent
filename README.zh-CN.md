@@ -18,7 +18,7 @@
 
 🛰️ **找工具**　从 12 个独立维护的项目中选择产品，在同一条命令行里按需安装。<br>
 📦 **查时序**　先用随包附带的深圳湾月历验证覆盖，再按坐标和日期读取自己的本地数据立方体。<br>
-🔎 **按点建库**　先查本地缺口，再查线上目录。为 S1、S2、HLS 或 Landsat 逐项设置下载上限，验收通过后自动登记。
+🔎 **七源建库**　先核对本地缺口和线上数据，再逐项确认传输上限。Agent 在本地建库，核验通过后自动登记。
 
 ## 深圳湾多源时间序列
 
@@ -50,16 +50,15 @@ flowchart TD
     G --> P["已验证的版本清单"]
     G --> Q["坐标、日期和观测变量"]
     P -. "按需安装或更新" .-> R["各数据源工具"]
-    R -. "本地建库" .-> L[("时序立方体")]
+    R --> C["4 类点位 · 3 类格网"]
     Q --> F["格网与质量检查"]
     F --> D["本地空时段"]
     D -. "按需联网" .-> O["目录查询与数据量估算"]
-    O -. "逐项确认" .-> R
-    O -. "确认点位与限额" .-> C["原生像元与质量层"]
-    C -->|"核验并登记 Zarr"| L
+    O -. "确认任务与限额" .-> R
+    C -->|"核验并登记"| L[("本地时序立方体")]
+    L -->|"按格网读取"| F
     F --> V["按源返回时序"]
     V --> M["比较共同合格的 UTC 月份"]
-    F ---|"读取"| L
     classDef hub fill:#ffede0,stroke:#d96916,color:#5b2d00,stroke-width:2px
     classDef read fill:#e6f5f4,stroke:#14857d,color:#114640
     classDef build fill:#eaf2fc,stroke:#426ba6,color:#172f56
@@ -68,14 +67,14 @@ flowchart TD
     class P,R,L,C build
 ```
 
-**统一入口，独立发版。** 每个数据源在自己的仓库维护和建库。Agent 通过[版本清单](src/grits_agent/versions.json)选用已验证的提交，直接读取登记的本地归档。实线表示读取和规划，虚线表示需要用户另行执行的操作。MCP 可以展示计划，用户在命令行或 Python 中确认执行。
+**统一入口，独立发版。** 每个工具仍在自己的仓库维护，Agent 通过[版本清单](src/grits_agent/versions.json)选用已验证的提交。虚线表示需要用户确认的步骤。MCP 可以展示计划，用户在命令行或 Python 中确认单项任务及限额。核验通过的新库与原有归档可一起查询。
 
 | 任务 | 当前能力 |
 | --- | --- |
 | 管理工具 | 12 个工具、7 组任务组合，各用独立环境。运行 `grits update` [预览更新](docs/USAGE.zh-CN.md#更新已安装的工具) |
 | 检查缺口 | 对 19 个变量[核对本地库存](docs/USAGE.zh-CN.md#规划待检索时段)，按需[在线检索空时段](docs/USAGE.zh-CN.md#在线检索) |
-| 建立点位时序 | [S1、S2、HLS、Landsat](docs/USAGE.zh-CN.md#point-cube) 按各自原生格网取值。逐项确认限额，质控后写入本地 Zarr v3，自动登记并复查 |
-| 交给独立工具 | NTL、S3 可按上限下载文件。其余 6 类工具可生成原生计划、清单或执行预检 |
+| 建立点位时序 | [S1、S2、HLS、Landsat](docs/USAGE.zh-CN.md#point-cube) 按原生像元建库，科学波段与质量层共用单项上限。按原坐标读取 Zarr v3 时序 |
+| 建立格网归档 | [NTL、S3、ERA5](docs/USAGE.zh-CN.md#自动建库与登记) 调用各自工具写入 Zarr v3 和 Parquet，核验后自动登记。可继续查询覆盖范围内的其他格点 |
 | 复算深圳湾案例 | S2 和 HLS 各 108 个月的合格标记，无需账户、影像和 AI 模型 |
 | 直接读取 8 类归档 | S1 的 VV/VH、配对 SCL 的 S2 NDVI、HLS NDVI、S5P OFFL 对流层 NO₂、Landsat 红光与 NDVI、夜光 A1–A4 辐亮度、S3 地表温度、ERA5 逐小时近地面变量 |
 | 接入其他时序 | 登记一份[小型表格](docs/USAGE.zh-CN.md#接入表格)，声明单位、空间范围、有效数量和日期 |
@@ -179,22 +178,22 @@ grits --workspace cubes query --lon 113.971149 --lat 22.527422 --start 2025-12-0
 
 查询包含 12 月 1 日，不含下一年 1 月 1 日。把 `--coverage` 换成 `--plan` 检查缺口，换成 `--compare` 对比共同合格的月份，去掉它则查看逐条记录。省略 `--variables` 及其变量列表可查询全部已登记变量。[对照 S2 和 HLS](docs/USAGE.zh-CN.md#原生格网)
 
-**先看有哪些数据可取。** 下面的例子会向公开目录发送坐标或所属格网、产品和待查询时段。可以新建空工作区，也可以直接使用已登记归档的工作区。查询只读取元数据。
+**先预览一天的数据。** 可以新建空工作区，也可以沿用已有登记的工作区。下面的查询会向公开目录发送坐标或所在格网、产品和待查时段，只读取元数据。
 
 ```sh
 grits init study
-grits --workspace study query --lon 113.971149 --lat 22.527422 --start 2025-12-01 --end 2026-01-01 --variables ntl.a2 s3.lst --online
+grits --workspace study query --lon 113.971149 --lat 22.527422 --start 2025-11-14 --end 2025-11-15 --variables ntl.a2 s3.lst era5.t2m --online --build
 ```
 
-逐项检查覆盖范围和大小。无法确定的传输量保留为 `null`。[查看独立工具的交接方式](docs/USAGE.zh-CN.md#在线检索)
+逐项核对空间范围。夜光取 10° 瓦片，S3 按 1° 单元建库，ERA5 取逐小时子集。ERA5 的全球文件大小仅供参考。[核对限额并确认单项建库](docs/USAGE.zh-CN.md#自动建库与登记)
 
-**从一个坐标开始建库。** 下面只预览深圳湾一个点的 4 类任务。S1、HLS 按月，S2、Landsat 按景。读取科学波段和质量层会共用该任务的上限。
+**同一坐标，七源联合规划。** S1、HLS 需要完整的 UTC 日历月，S2、Landsat 保留逐景时间。示例指定了瓦片和 S1 轨道。
 
 ```sh
-grits --workspace study query --lon 113.971149 --lat 22.527422 --start 2025-11-01 --end 2025-12-01 --variables s1.vv s1.vh s2.ndvi hls.ndvi landsat.red landsat.ndvi --tile 49QHE --track 49QHE_ASCENDING_TK11 --online --point-cube
+grits --workspace study query --lon 113.971149 --lat 22.527422 --start 2025-11-01 --end 2025-12-01 --variables s1.vv s1.vh s2.ndvi hls.ndvi landsat.red landsat.ndvi ntl.a2 s3.lst era5.t2m --tile 49QHE --track 49QHE_ASCENDING_TK11 --online --build
 ```
 
-按[点位建库指南](docs/USAGE.zh-CN.md#point-cube)确认单项任务。返回 `registered` 后，用相同坐标离线查询。`--compare` 只比较共同合格的月份，保留每个来源的格网、单位与空值。
+任务返回 `status=registered` 后，去掉 `--online --build` 即可离线查时序。用 `--compare` 比较共同合格的月份。未通过质控的记录保留空值。[点位质控规则](docs/USAGE.zh-CN.md#point-cube) · [从已有下载离线建库](docs/USAGE.zh-CN.md#自动建库与登记)
 
 ## AI Agent
 

@@ -57,13 +57,15 @@ def _records(job, point, cache):
         )
 
 
-def _windows(search):
-    # Producer month lists are Cartesian products of years and months.
+def _windows(search, build):
+    # NTL batches are annual. Bound low-rate NCSS work and avoid Cartesian month lists.
     for window in search["windows"]:
         start, end = window["start"], window["end_exclusive"]
-        if search["source"] in ("s1", "hls"):
+        if search["source"] in ("s1", "hls") or (build and search["source"] in ("ntl", "era5")):
             for year in range(int(start[:4]) + 1, int(end[:4]) + 1):
                 boundary = f"{year:04d}-01-01"
+                if search["source"] == "era5":
+                    boundary += "T00:00:00Z"
                 if boundary < end:
                     yield start, boundary
                     start = boundary
@@ -160,29 +162,35 @@ def _key(folder, plan, job, rows, files):
     return hashlib.sha256(json.dumps(payload, sort_keys=True, allow_nan=False).encode()).hexdigest()[:24]
 
 
-def lookup(plan, folder, job_id, max_mib, *, point_cube=False):
+def lookup(plan, folder, job_id, max_mib, *, point_cube=False, build=False):
     from . import point_assets
     from .handoff import prepare, run
 
+    if type(build) is not bool or (build and point_cube):
+        raise ValueError("Choose one build mode")
+    if build and any(key.startswith("s5p.") for key in plan["series"]):
+        raise ValueError("S5P supports an inventory only. Review it without --build.")
     if type(point_cube) is not bool or (
         point_cube and any(key.split(".")[0] not in point_assets.HOSTS for key in plan["series"])
     ):
         raise ValueError("Point cubes support only S1, S2, HLS and Landsat")
     if (
-        point_cube
+        (point_cube or build)
         and any(key.startswith(("s1.", "hls.")) for key in plan["series"])
         and not (plan["start"].endswith("-01") and plan["end_exclusive"].endswith("-01"))
     ):
         raise ValueError("S1 and HLS point cubes require whole UTC months")
     jobs, cache, matched = [], {}, None
     for search in plan["searches"]:
-        for start, end in _windows(search):
+        for start, end in _windows(search, build):
             if len(jobs) >= MAX_WINDOWS:
                 raise ValueError("Shorten the request to at most 64 catalogue windows")
             jobs.append(_job(plan, search, start, end))
 
     for job in jobs:
-        if point_cube:
+        if build:
+            job["build"] = True
+        if point_cube or (build and job["source"] in point_assets.HOSTS):
             job["point_cube"] = True
         try:
             rows = _collect(job, plan["aoi"], cache)
@@ -193,7 +201,7 @@ def lookup(plan, folder, job_id, max_mib, *, point_cube=False):
         _summarize(job, rows)
         if job["status"] == "no_matches":
             continue
-        if point_cube:
+        if job.get("point_cube"):
             point_assets.describe(job, rows)
         files = prepare(job, plan["aoi"])
         if files is None:

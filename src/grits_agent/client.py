@@ -13,7 +13,7 @@ from .discovery import discover
 from .manager import plan, updates
 
 KINDS = ("case", "table", "s1", "s2", "scl", "hls", "s5p", "landsat", "ntl", "s3", "era5")
-BATCHES = {"ntl", "s3"}
+BATCHES = {"ntl", "s3", "era5"}
 FIXED = {
     "s1": {"s1.vv", "s1.vh"},
     "s2": {"s2.ndvi"},
@@ -56,7 +56,12 @@ def _check(kind, path):
     if kind in ("ntl", "era5"):
         from .geographic import catalog_keys
 
-        return catalog_keys(kind, path)
+        try:
+            return catalog_keys(kind, path)
+        except ImportError:
+            from .batches import worker
+
+            return set(worker(kind, "keys", [str(path)]))
     return FIXED.get(kind, set())
 
 
@@ -187,7 +192,7 @@ class GRiTS:
         info = {"root": str(path)}
         if also:
             if kind not in BATCHES or not isinstance(also, (list, tuple)):
-                raise ValueError("Only ntl and s3 accept a list of additional batches")
+                raise ValueError("Only ntl, s3 and era5 accept a list of additional batches")
             extra = [_local(p) for p in also]
             if len({path, *extra}) != len(extra) + 1:
                 raise ValueError("Choose distinct batch roots")
@@ -227,6 +232,14 @@ class GRiTS:
                 if len(set(paths)) != len(paths) or (len(paths) > 1 and kind not in BATCHES):
                     raise ValueError("Invalid batch registration")
                 roots[kind] = paths if kind in BATCHES else paths[0]
+        from .batches import registrations
+
+        for entry, batch in registrations(folder):
+            kind = entry["source"]
+            paths = roots.get(kind, ())
+            if batch in paths:
+                raise ValueError("The same batch is registered twice")
+            roots[kind] = (*paths, batch)
         return roots
 
     def _inventory(self):
@@ -312,29 +325,50 @@ class GRiTS:
             raise ValueError("Choose a workspace explicitly before planning")
         return self._read(aoi, start, end, variables, tile, track, planning=True)
 
-    def online_plan(self, aoi, start, end, variables, *, tile=None, track=None, point_cube=False):
+    def online_plan(
+        self, aoi, start, end, variables, *, tile=None, track=None, point_cube=False, build=False
+    ):
         """Read local coverage, then query public metadata for empty time bins only."""
-        return self._online(aoi, start, end, variables, tile, track, None, None, point_cube)
+        return self._online(aoi, start, end, variables, tile, track, None, None, point_cube, build)
 
     def handoff(
-        self, aoi, start, end, variables, *, job_id, max_mib=None, tile=None, track=None, point_cube=False
+        self,
+        aoi,
+        start,
+        end,
+        variables,
+        *,
+        job_id,
+        max_mib=None,
+        tile=None,
+        track=None,
+        point_cube=False,
+        build=False,
     ):
         """Rebuild one reviewed job and delegate only the matching action to its pinned tool."""
         if not job_id:
             raise ValueError("Use the job_id from a reviewed online plan")
-        return self._online(aoi, start, end, variables, tile, track, job_id, max_mib, point_cube)
+        return self._online(aoi, start, end, variables, tile, track, job_id, max_mib, point_cube, build)
 
-    def _online(self, aoi, start, end, variables, tile, track, job_id, max_mib, point_cube):
+    def build(self, job_id):
+        """Verify and register an existing native download in this workspace, without network access."""
+        from .batches import register
+
+        return register(self._index(), job_id)
+
+    def _online(self, aoi, start, end, variables, tile, track, job_id, max_mib, point_cube, build):
         from .online import lookup, validate
 
         folder = self._index()
         aoi = self.point(**aoi)
         aoi.update(lon=float(aoi["lon"]), lat=float(aoi["lat"]))
         validate(aoi, variables, tile, track, job_id, max_mib)
+        if build and job_id and max_mib is None:
+            raise ValueError("Build confirmation requires --max-mib")
         if point_cube and job_id and max_mib is None:
             raise ValueError("Point cube confirmation requires --max-mib")
         result = self._read(aoi, start, end, variables, tile, track, planning=True, online=True)
-        return lookup(result, folder, job_id, max_mib, point_cube=point_cube)
+        return lookup(result, folder, job_id, max_mib, point_cube=point_cube, build=build)
 
     def _read(self, aoi, start, end, variables, tile, track, *, planning, online=False):
         aoi = self.point(**aoi)

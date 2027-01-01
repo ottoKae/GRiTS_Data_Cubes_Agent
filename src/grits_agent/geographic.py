@@ -53,6 +53,8 @@ def catalog_keys(kind, root):
 
 def read_batches(kind, roots, aoi, start, end, requested):
     """Combine explicit batches only when the selected point and product agree."""
+    if kind == "era5":
+        return read_era5(roots, aoi, start, end, requested)
     results, identities, seen = {}, {}, {}
     for root in roots:
         key = next(iter(catalog_keys(kind, root))) if kind == "ntl" else "s3.lst"
@@ -347,12 +349,13 @@ def _analysis_records(path, variable, grid, interval, start, end):
         return rows
 
 
-def read_era5(root, aoi, start, end, requested):
+def read_era5(roots, aoi, start, end, requested):
     """Slice a node before loading hourly values. Never materialize or interpolate missing hours."""
-    data = _catalog(root, ["variable", "product", "path", "start", "end_exclusive"])
+    columns = ["variable", "product", "path", "start", "end_exclusive"]
+    data = [(root, row) for root in roots for row in _catalog(root, columns)]
     grid = _global_node(aoi)
-    since, until = datetime.fromisoformat(start), datetime.fromisoformat(end)
-    expected = (until - since).days * 24
+    since, until = (datetime.fromisoformat(s).replace(tzinfo=None) for s in (start, end))
+    expected = int((until - since).total_seconds() // 3600)
     result = {}
     for key in sorted(requested):
         if not key.startswith("era5."):
@@ -360,7 +363,7 @@ def read_era5(root, aoi, start, end, requested):
         variable = key.split(".")[1]
         records = []
         intersects = covered = False
-        for row in data:
+        for root, row in data:
             if row["product"] != "surface" or row["variable"] != variable:
                 continue
             left, right = _analysis_time(row["start"]), _analysis_time(row["end_exclusive"])
@@ -372,7 +375,7 @@ def read_era5(root, aoi, start, end, requested):
             path = root / Path(row["path"])
             if ".." in path.parts or not path.is_relative_to(root) or path.resolve() != path:
                 raise ValueError("ERA5 product must stay inside its registered root")
-            rows = _analysis_records(path, variable, grid, (left, right), start, end)
+            rows = _analysis_records(path, variable, grid, (left, right), since, until)
             if rows is not None:
                 covered = True
                 records.extend(rows)

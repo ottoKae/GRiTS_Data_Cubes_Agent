@@ -17,7 +17,7 @@ from .point_assets import HOSTS
 
 def _local(path):
     if path.resolve() != path:
-        raise ValueError("External point cube path")
+        raise ValueError("External cube or registration path")
     return path
 
 
@@ -35,7 +35,7 @@ def _digest(root):
                 with child.open("rb") as stream:
                     h.update(hashlib.file_digest(stream, "sha256").digest())
             else:
-                raise ValueError("Invalid point cube member")
+                raise ValueError("Invalid cube member")
 
     visit(_local(root))
     return h.hexdigest()

@@ -60,7 +60,10 @@ async def exercise(cwd, *, workspace, online):
             assert not result["remote_checked"] and not result["jobs"]
             assert result["mode"] == "online_plan" and result["confirmation_required"]
             assert "sensitive-id" not in json.dumps(result)
-            assert (await session.call_tool("handoff", {})).isError
+            native = await call("online_plan", **point, build=True)
+            assert not native["remote_checked"] and not native["download_started"]
+            for operation in ("handoff", "build"):
+                assert (await session.call_tool(operation, {})).isError
         assert "records" not in (await call("query_series", **point))["series"]["s1.vv"]
         response = await call("query_series", **point, view="records")
         assert response["series"]["s1.vv"]["records"][0]["value"] == 0

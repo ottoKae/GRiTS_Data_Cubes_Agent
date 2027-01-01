@@ -168,7 +168,7 @@ def slstr(root, indices=(0, 1, 5)):
     build(paths, root, grid, synthetic=True)
 
 
-def weather(root, variable="t2m"):
+def weather(root, variable="t2m", offset=0):
     from era5grits.config import VARIABLES
     from era5grits.cube import build_cube
 
@@ -180,13 +180,14 @@ def weather(root, variable="t2m"):
     source = xr.Dataset(
         {source_name: (("time", "latitude", "longitude"), values, {"units": unit})},
         coords={
-            "time": np.array(["2025-12-01T00", "2025-12-01T01"], dtype="datetime64[ns]"),
+            "time": np.array(["2025-12-01T00", "2025-12-01T01"], dtype="datetime64[ns]")
+            + np.timedelta64(offset, "h"),
             "latitude": [22.25, 22.5],
             "longitude": [113.75, 114.0],
         },
     )
     source.to_netcdf(raw)
-    begin = WHEN.replace(hour=0)
+    begin = WHEN.replace(hour=offset)
     end = begin + timedelta(hours=2)
     store = root / "field.zarr"
     build_cube(
@@ -359,6 +360,27 @@ def test_surface_analyses_use_the_producer_units(tmp_path, variable):
     cube.attrs["source_variable"] = "VAR_2T"
     with pytest.raises(ValueError, match="Unexpected ERA5"):
         db.timeseries(POINT, START, STOP)
+
+
+def test_era5_joins_distinct_hours_and_checks_overlaps_across_batches(tmp_path):
+    db = GRiTS(tmp_path)
+    db.init()
+    early, late = tmp_path / "early", tmp_path / "late"
+    weather(late, offset=2)
+    weather(early)
+    db.add("era5", late, also=[early])
+    hourly = db.timeseries(POINT, START, STOP)["series"]["era5.t2m"]
+    assert [r["hour_utc"] for r in hourly["records"]] == list(range(4))
+    assert hourly["missing_hours"] == 20
+    (request,) = db.acquisition_plan(POINT, START, STOP)["searches"]
+    assert request["windows"][0]["start"] == START + "T04:00:00Z"
+    duplicate = tmp_path / "duplicate"
+    weather(duplicate)
+    other = GRiTS(tmp_path / "other")
+    other.init()
+    other.add("era5", early, also=[duplicate])
+    with pytest.raises(ValueError, match="Duplicate"):
+        other.timeseries(POINT, START, STOP)
 
 
 def test_era5_grid_times_and_catalog_paths(tmp_path):
