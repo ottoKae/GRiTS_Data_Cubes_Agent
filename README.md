@@ -17,7 +17,8 @@
 <p align="center"><a href="#shenzhen-bay-time-series">Shenzhen Bay</a> · <a href="#choose-a-data-tool">12 tools</a> · <a href="#quick-start">Quick start</a> · <a href="#ai-agent">AI Agent</a> · <a href="docs/specification/README.md">Specification</a> · <a href="docs/LICENSING.md">Noncommercial use</a></p>
 
 🛰️ **Find a product.** Search 12 independently maintained tools. Install just the ones you need from one command line.<br>
-📦 **Read a time series.** Start with the published Shenzhen Bay calendar or point GRiTS at your own local cubes.
+📦 **Read a time series.** Start with the published Shenzhen Bay calendar or point GRiTS at your own local cubes.<br>
+🔎 **Plan a download.** Check local gaps first. Opt in to a public catalogue search and review data volume before handing a job to one tool.
 
 ## Shenzhen Bay time series
 
@@ -47,28 +48,31 @@ flowchart TD
     A["AI assistant"] -->|"Read-only MCP"| G["GRiTS Agent"]
     B["Python or CLI"] --> G
     G --> P["Reviewed versions"]
-    G --> Q["Point and dates"]
+    G --> Q["Point · dates · variables"]
     P -. "Install or update" .-> R["Independent tools"]
     R -. "Build locally" .-> L[("Data cubes")]
     Q --> F["Grid and QC checks"]
-    F --> D["Search windows"]
+    F --> D["Empty time bins"]
+    D -. "Opt in" .-> O["Catalogues and sizes"]
+    O -. "Confirm one job" .-> R
     F --> V["Series by source"]
     V --> M["Shared UTC months"]
     F ---|"Read"| L
     classDef hub fill:#ffede0,stroke:#d96916,color:#5b2d00,stroke-width:2px
     classDef read fill:#e6f5f4,stroke:#14857d,color:#114640
     classDef build fill:#eaf2fc,stroke:#426ba6,color:#172f56
-    class G hub
+    class G,O hub
     class Q,F,V,M,D read
     class P,R,L build
 ```
 
-**One client, independent releases.** Each tool builds its own cubes and keeps its own repository. The Agent selects [tested commits](src/grits_agent/versions.json) and reads registered archives in place. Solid lines show local reads and planning. Dashed lines require a separate user action.
+**One client, independent releases.** Each tool builds its own cubes and keeps its own repository. The Agent selects [tested commits](src/grits_agent/versions.json) and reads registered archives in place. Solid lines show local reads and planning. Dashed lines require a separate user action. MCP can report a plan. Approval stays with the person running the CLI or Python client.
 
 | Task | Available in this version |
 | --- | --- |
 | Manage tools | 12 tools, seven task profiles and separate environments. [Preview updates](docs/USAGE.md#update-installed-tools) with `grits update` |
-| Find gaps | [Inspect local inputs and plan a search](docs/USAGE.md#plan-a-search) for 19 variables. No downloads or orders |
+| Find gaps | [Check local coverage](docs/USAGE.md#plan-a-search) for 19 variables, then [search public catalogues](docs/USAGE.md#online) for empty bins |
+| Review a job | Approve a capped NTL or S3 download, or ask one of the six other tools to prepare a plan, check a config or run an inventory |
 | Check the published example | 108 monthly S2 and HLS flags per source. No account, imagery or AI model required |
 | Read eight native archives | S1 VV/VH, S2 NDVI with SCL, HLS NDVI, S5P OFFL NO₂, Landsat red and NDVI, Black Marble A1–A4 radiance, S3 land surface temperature and ERA5 hourly surface fields |
 | Bring other series | Register a [small table](docs/USAGE.md#bring-a-table) with explicit units, spatial support, validity counts and dates |
@@ -172,6 +176,15 @@ grits --workspace cubes query --lon 113.971149 --lat 22.527422 --start 2025-12-0
 
 The query includes 1 December and excludes 1 January. Replace `--coverage` with `--plan` to review gaps or `--compare` for shared months. Remove it for observations. Omit `--variables` to query all registered measurements. [Compare S2 and HLS](docs/USAGE.md#native-grids)
 
+**Check availability before downloading.** The command sends the point or its grid, requested products and missing periods to public catalogues. Start with an empty workspace or use one with registered inputs. No imagery is fetched.
+
+```sh
+grits init study
+grits --workspace study query --lon 113.971149 --lat 22.527422 --start 2025-12-01 --end 2026-01-01 --variables ntl.a2 s3.lst --online
+```
+
+Review each job's scope and size. Unknown transfer sizes remain `null`. [How confirmation, budgets and separate provider steps work](docs/USAGE.md#online)
+
 ## AI Agent
 
 Ask an MCP-capable assistant *“How many months did HLS add to the Shenzhen Bay S2 sample? Show the overlap and the gaps.”* Its `shenzhen_coverage` tool recomputes **31 additional months**, 53 shared months and 19 gaps.
@@ -181,7 +194,7 @@ python -m pip install "grits-data-cubes-agent[agent] @ https://github.com/ottoKa
 codex mcp add grits -- grits mcp
 ```
 
-The assistant supplies language understanding. The server exposes read-only tools and an investigation prompt. By default it can see only bundled metadata, the released flags and synthetic examples. Keep the environment on the host’s PATH or [configure an absolute interpreter](docs/AGENT.md). [Codex skill](.agents/skills/grits-agent/SKILL.md)
+The assistant supplies language understanding. The server exposes read-only tools and an investigation prompt. [Online planning](docs/AGENT.md#online) requires explicit opt-in. By default it can see only bundled metadata, the released flags and synthetic examples. Keep the environment on the host’s PATH or [configure an absolute interpreter](docs/AGENT.md). [Codex skill](.agents/skills/grits-agent/SKILL.md)
 
 ## Documentation and citation
 

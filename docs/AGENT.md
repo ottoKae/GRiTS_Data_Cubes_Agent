@@ -56,6 +56,18 @@ Check `local_catalog` for `landsat.ndvi`, `ntl.a2`, `s3.lst` and `era5.t2m`. Cal
 
 Check `local_catalog.reader_issues` for S2/SCL version mismatches. Describe them separately from data gaps and leave environment changes to the user. Use `local_catalog.plannable` to select explicit keys even for absent inputs. Set `query_series(view="plan")` with UTC dates `2017-01-01` to `2026-01-01` exclusive. Report local registrations, selection issues, QC-only bins and proposed windows separately. For scenes, an empty month warrants a catalogue check. Never infer archive completeness, remote availability, file counts, prices or download approval. Split requests with over 250 windows. The host cannot discover paths, change registrations or run the suggested provider help commands through MCP. [Planning rules](USAGE.md#plan-a-search)
 
+## Online
+
+*“For the public Shenzhen Bay point at 113.971149° E, 22.527422° N, check registered A2 night lights and S3 surface temperature for December 2025. You may query public metadata for the gaps. Show the catalogue, scope and MiB per job. Stop before downloading.”*
+
+Only enable this workspace service if the host may send coordinates or grid cells, dates and products to public catalogues. The name below keeps the ordinary offline service unchanged.
+
+```sh
+codex mcp add grits-online -- /absolute/path/to/python -I -B -m grits_agent --workspace /absolute/path/to/study mcp --online
+```
+
+Call `online_plan` with `variables=["ntl.a2","s3.lst"]`, `start="2025-12-01"` and `end="2026-01-01"`. This tool checks local evidence first. Keep unknown sizes, reference-only products and incomplete results separate. Report the actual action offered by each provider. A plan ID does not grant permission. The server cannot confirm a job, install tools or download data. Let the user review and confirm through the [CLI or Python](USAGE.md#online). If the tool is absent, stay with the offline plan.
+
 ## Disconnect
 
-To disconnect a server, use `codex mcp remove grits` or `codex mcp remove grits-local` for the chosen name. This leaves the cubes and Python environments untouched.
+To disconnect a server, use `codex mcp remove grits`, `codex mcp remove grits-local` or `codex mcp remove grits-online` for the chosen name. This leaves the cubes and Python environments untouched.

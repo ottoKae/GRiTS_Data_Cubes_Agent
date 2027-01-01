@@ -1,5 +1,7 @@
 """Read real producer output contracts without downloading satellite imagery."""
 
+import argparse
+import json
 from datetime import datetime
 
 import pytest
@@ -252,3 +254,59 @@ def test_real_native_groups_reject_inconsistent_scene_identity(producer_archives
             s2_item_id="jan-r132",
             window=TargetWindow(0, 0, 4, 4),
         )
+
+
+def test_online_recipes_match_installed_tools_without_remote_calls(tmp_path):
+    from era5grits.config import load_config as era5_config
+    from hlsgrits.workflow import load_config as hls_config
+    from landsat_grits.workflow import load_config as landsat_config
+    from nltgrits import download
+    from nltgrits.inventory import inventory
+    from s1grits.config_schema import find_unknown_config_keys
+    from s2grits.config import load_config, load_pipeline_config, validate_config
+    from s3_grits.cli import parser as s3_parser
+    from s5p_grits.cli import parser as s5p_parser
+
+    from grits_agent import handoff
+
+    def recipe(source, **fields):
+        record = dict(
+            source=source,
+            tile="49QHE",
+            start="2025-12-01",
+            end_exclusive="2026-01-01",
+            estimated_bytes=120,
+            **fields,
+        )
+        configs = handoff.prepare(record, GRiTS.point(113.971149, 22.527422))
+        root = tmp_path / source
+        root.mkdir()
+        for name, content in configs.items():
+            (root / name).write_text(json.dumps(content), encoding="utf-8")
+        return root, record["provider_args"]
+
+    folder, _ = recipe("s1", track="49QHE_ASCENDING_TK11")
+    assert not find_unknown_config_keys(json.loads((folder / "config.yaml").read_bytes()))
+    folder, _ = recipe("s2")
+    assert load_pipeline_config(folder / "config.yaml")
+    assert not validate_config(load_config(folder / "scenes.yaml"))
+    folder, _ = recipe("hls")
+    assert hls_config(folder / "config.yaml")["processing"]["indices"] == ["NDVI"]
+    folder, _ = recipe("landsat", product="Landsat C2 L2")
+    assert landsat_config(folder / "config.yaml")["products"] == ["tm-l2", "etm-l2", "oli-l2"]
+    folder, _ = recipe("era5", variables=["era5.t2m"], candidate_hours={"era5.t2m": 744})
+    assert era5_config(folder / "config.yaml").variables == ("t2m",)
+    _, steps = recipe("s5p")
+    assert s5p_parser().parse_args(steps[0]).grid == ["N22_E113"]
+    _, steps = recipe("s3")
+    assert s3_parser().parse_args(steps[0]).core
+    assert s3_parser().parse_args(["1" if a == "{mib}" else a for a in steps[1]]).workers == 1
+    folder, steps = recipe("ntl", product="VNP46A2")
+    parser = argparse.ArgumentParser()
+    download.register(parser.add_subparsers())
+    opts = parser.parse_args(["120" if a == "{bytes}" else a for a in steps[0]])
+    assert opts.execute and opts.earthdata_cloud
+    target = folder / "inventory.csv"
+    handoff._inventory(target, [{"id": "VNP46A2.A2025335.h29v06.002.2026001130059.h5", "bytes": 120}])
+    (item,) = inventory(target)
+    assert item.size == 120 and item.name.startswith("VNP46A2.A2025335.")

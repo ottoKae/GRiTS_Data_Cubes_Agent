@@ -75,7 +75,9 @@ def parser():
     )
     add.add_argument("--old-roots", nargs=2, metavar=("OLD_S2", "OLD_SCL"), help="Relocated scl only")
 
-    query = sub.add_parser("query", help="Query registered series by a point and a UTC date range")
+    query = sub.add_parser(
+        "query", allow_abbrev=False, help="Query registered series by a point and a UTC date range"
+    )
     query.add_argument("--lon", required=True, type=float)
     query.add_argument("--lat", required=True, type=float)
     query.add_argument(
@@ -94,7 +96,13 @@ def parser():
     detail.add_argument(
         "--plan", action="store_true", help="Report local gaps and catalogue search windows offline"
     )
-    sub.add_parser("mcp", help="Serve read-only tools over stdio (built-in examples by default)")
+    detail.add_argument(
+        "--online", action="store_true", help="Check public metadata for empty bins of explicit variables"
+    )
+    query.add_argument("--confirm", metavar="JOB_ID", help="Recheck and run one reviewed --online job")
+    query.add_argument("--max-mib", type=int, help="Required transfer limit for a confirmed download")
+    mcp = sub.add_parser("mcp", allow_abbrev=False, help="Serve read-only tools over stdio")
+    mcp.add_argument("--online", action="store_true", help="Expose public metadata lookup in this workspace")
     return p
 
 
@@ -141,8 +149,18 @@ def dispatch(args):
         case "query":
             if client.workspace is None:
                 raise ValueError("Pass --workspace before query")
+            if (args.confirm is not None or args.max_mib is not None) and not args.online:
+                raise ValueError("--confirm and --max-mib require --online")
+            if args.max_mib is not None and args.confirm is None:
+                raise ValueError("--max-mib requires a reviewed --confirm JOB_ID")
             action = client.timeseries
-            if args.plan:
+            options = {}
+            if args.confirm is not None:
+                action = client.handoff
+                options = {"job_id": args.confirm, "max_mib": args.max_mib}
+            elif args.online:
+                action = client.online_plan
+            elif args.plan:
                 action = client.acquisition_plan
             elif args.compare:
                 action = client.compare
@@ -155,11 +173,12 @@ def dispatch(args):
                 args.variables,
                 tile=args.tile,
                 track=args.track,
+                **options,
             )
         case "mcp":
             from .server import build_server
 
-            build_server(client).run(transport="stdio")
+            build_server(client, online=args.online).run(transport="stdio")
 
 
 def main(argv=None):

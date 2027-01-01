@@ -62,8 +62,7 @@ def _boundary(index, unit):
     return f"{year:04d}-{month + 1:02d}-01"
 
 
-def _gaps(group, rows, start, end, unit):
-    """Find absent labels from observed bins, counting rejected records as present."""
+def _bounds(start, end, unit):
     first = _slot(date.fromisoformat(start), unit)
     stop = _slot(date.fromisoformat(end), unit)
     if unit in ("month_label", "scene_month", "full_month", "full_year"):
@@ -74,20 +73,10 @@ def _gaps(group, rows, start, end, unit):
         if unit in ("scene_month", "month_label"):
             stop += end != _boundary(stop, unit)
         stop = max(first, stop)
+    return first, stop
 
-    seen = {}
-    for row in rows:
-        index = _slot(date.fromisoformat(row["date"]), unit, row.get("hour_utc", 0))
-        if first <= index < stop:
-            seen[index] = seen.get(index, False) or row["value"] is not None
 
-    group.update(
-        bin=unit,
-        bins=stop - first,
-        accepted_bins=sum(seen.values()),
-        qc_only_bins=len(seen) - sum(seen.values()),
-        empty_bins=stop - first - len(seen),
-    )
+def _empty_ranges(start, end, unit, first, stop, seen):
     windows = []
     cursor = first
     for index in sorted(seen) + [stop]:
@@ -102,7 +91,26 @@ def _gaps(group, rows, start, end, unit):
     return tuple(windows)
 
 
-def build(result, registrations, table, tile, track):
+def _gaps(group, rows, start, end, unit):
+    """Find absent labels from observed bins, counting rejected records as present."""
+    first, stop = _bounds(start, end, unit)
+    seen = {}
+    for row in rows:
+        index = _slot(date.fromisoformat(row["date"]), unit, row.get("hour_utc", 0))
+        if first <= index < stop:
+            seen[index] = seen.get(index, False) or row["value"] is not None
+
+    group.update(
+        bin=unit,
+        bins=stop - first,
+        accepted_bins=sum(seen.values()),
+        qc_only_bins=len(seen) - sum(seen.values()),
+        empty_bins=stop - first - len(seen),
+    )
+    return _empty_ranges(start, end, unit, first, stop, seen)
+
+
+def build(result, registrations, table, tile, track, *, online=False):
     """Keep each measurement's QC, grouping only identical product requests."""
     searches = {}
     profiles = {p["id"]: p for p in tools()}
@@ -118,13 +126,16 @@ def build(result, registrations, table, tile, track):
         product, unit, expected_unit = PRODUCTS[key]
         group["expected_unit"] = expected_unit
         group["registered"] = source in registrations
-        if group["status"] == "outside_grid":
+        outside = group["status"] == "outside_grid"
+        if outside and not (online and source in ("ntl", "s3", "era5", "s5p")):
             group["next"] = "check_grid"
             continue
         if group["status"] in ("needs_selection", "needs_companion", "unavailable"):
             group["next"] = group["status"]
             continue
         group["basis"] = "request_only" if group["status"] == "missing_input" else "local_labels"
+        if outside:
+            group["basis"] = "outside_registered_grid"
         windows = _gaps(group, rows, result["start"], result["end_exclusive"], unit)
         if group.get("synthetic"):
             group["next"] = "synthetic_only"

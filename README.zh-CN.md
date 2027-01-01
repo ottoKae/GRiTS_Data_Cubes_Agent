@@ -17,7 +17,8 @@
 <p align="center"><a href="#深圳湾多源时间序列">深圳湾</a> · <a href="#选择数据工具">12 个工具</a> · <a href="#快速开始">快速开始</a> · <a href="#ai-agent">AI Agent</a> · <a href="docs/specification/README.zh-CN.md">规范</a> · <a href="docs/LICENSING.zh-CN.md">非商业许可</a></p>
 
 🛰️ **找工具**　从 12 个独立维护的项目中选择产品，在同一条命令行里按需安装。<br>
-📦 **查时序**　先用随包附带的深圳湾月历验证覆盖，再按坐标和日期读取自己的本地数据立方体。
+📦 **查时序**　先用随包附带的深圳湾月历验证覆盖，再按坐标和日期读取自己的本地数据立方体。<br>
+🔎 **规划下载**　先核对本地缺口，按需查询在线目录。查看数据量后，逐项确认交给哪个工具执行。
 
 ## 深圳湾多源时间序列
 
@@ -47,28 +48,31 @@ flowchart TD
     A["AI 助手"] -->|"只读 MCP"| G["GRiTS Agent"]
     B["Python 或命令行"] --> G
     G --> P["已验证的版本清单"]
-    G --> Q["选择坐标和时间"]
+    G --> Q["坐标、日期和观测变量"]
     P -. "按需安装或更新" .-> R["各数据源工具"]
     R -. "本地建库" .-> L[("时序立方体")]
     Q --> F["格网与质量检查"]
-    F --> D["待检索时段"]
+    F --> D["本地空时段"]
+    D -. "按需联网" .-> O["目录查询与数据量估算"]
+    O -. "逐项确认" .-> R
     F --> V["按源返回时序"]
     V --> M["比较共同合格的 UTC 月份"]
     F ---|"读取"| L
     classDef hub fill:#ffede0,stroke:#d96916,color:#5b2d00,stroke-width:2px
     classDef read fill:#e6f5f4,stroke:#14857d,color:#114640
     classDef build fill:#eaf2fc,stroke:#426ba6,color:#172f56
-    class G hub
+    class G,O hub
     class Q,F,V,M,D read
     class P,R,L build
 ```
 
-**统一入口，独立发版。** 每个数据源在自己的仓库维护和建库。Agent 通过[版本清单](src/grits_agent/versions.json)选用已验证的提交，直接读取登记的本地归档。实线表示读取和规划，虚线表示需要用户另行执行的操作。
+**统一入口，独立发版。** 每个数据源在自己的仓库维护和建库。Agent 通过[版本清单](src/grits_agent/versions.json)选用已验证的提交，直接读取登记的本地归档。实线表示读取和规划，虚线表示需要用户另行执行的操作。MCP 可以展示计划，用户在命令行或 Python 中确认执行。
 
 | 任务 | 当前能力 |
 | --- | --- |
 | 管理工具 | 12 个工具、7 组任务组合，各用独立环境。运行 `grits update` [预览更新](docs/USAGE.zh-CN.md#更新已安装的工具) |
-| 检查缺口 | [识别本地归档，规划待检索时段](docs/USAGE.zh-CN.md#规划待检索时段)，支持 19 个变量，不下载或下单 |
+| 检查缺口 | 对 19 个变量[核对本地库存](docs/USAGE.zh-CN.md#规划待检索时段)，按需[在线检索空时段](docs/USAGE.zh-CN.md#在线检索) |
+| 确认执行 | NTL、S3 可按上限下载。另 6 类工具可生成原生计划、清单或执行预检 |
 | 复算深圳湾案例 | S2 和 HLS 各 108 个月的合格标记，无需账户、影像和 AI 模型 |
 | 直接读取 8 类归档 | S1 的 VV/VH、配对 SCL 的 S2 NDVI、HLS NDVI、S5P OFFL 对流层 NO₂、Landsat 红光与 NDVI、夜光 A1–A4 辐亮度、S3 地表温度、ERA5 逐小时近地面变量 |
 | 接入其他时序 | 登记一份[小型表格](docs/USAGE.zh-CN.md#接入表格)，声明单位、空间范围、有效数量和日期 |
@@ -172,6 +176,15 @@ grits --workspace cubes query --lon 113.971149 --lat 22.527422 --start 2025-12-0
 
 查询包含 12 月 1 日，不含下一年 1 月 1 日。把 `--coverage` 换成 `--plan` 检查缺口，换成 `--compare` 对比共同合格的月份，去掉它则查看逐条记录。省略 `--variables` 及其变量列表可查询全部已登记变量。[对照 S2 和 HLS](docs/USAGE.zh-CN.md#原生格网)
 
+**先看有哪些数据可取。** 下面的例子会向公开目录发送坐标或所属格网、产品和待查询时段。可以新建空工作区，也可以直接使用已登记归档的工作区。查询只读取元数据。
+
+```sh
+grits init study
+grits --workspace study query --lon 113.971149 --lat 22.527422 --start 2025-12-01 --end 2026-01-01 --variables ntl.a2 s3.lst --online
+```
+
+逐项检查覆盖范围和大小。无法确定的传输量保留为 `null`。[如何确认任务、设置上限和交给独立工具执行](docs/USAGE.zh-CN.md#在线检索)
+
 ## AI Agent
 
 可以向支持 MCP 的助手提问，*“深圳湾案例中，HLS 比 S2 多覆盖了几个月？请列出共同覆盖和缺口。”* 助手调用 `shenzhen_coverage` 实时复算，得到 **HLS 新增 31 个月**、共同合格 53 个月、两者均未合格 19 个月。
@@ -181,7 +194,7 @@ python -m pip install "grits-data-cubes-agent[agent] @ https://github.com/ottoKa
 codex mcp add grits -- grits mcp
 ```
 
-AI 客户端负责理解问题，GRiTS 提供只读工具和查询提示词。默认只开放随包附带的产品信息、公开合格标记和模拟案例。请让客户端能在 PATH 中找到该环境，或[配置解释器绝对路径](docs/AGENT.zh-CN.md)。[Codex 技能](.agents/skills/grits-agent/SKILL.md)
+AI 客户端负责理解问题，GRiTS 提供只读工具和查询提示词。[联网规划](docs/AGENT.zh-CN.md#在线检索)需单独开启。默认只开放随包附带的产品信息、公开合格标记和模拟案例。请让客户端能在 PATH 中找到该环境，或[配置解释器绝对路径](docs/AGENT.zh-CN.md)。[Codex 技能](.agents/skills/grits-agent/SKILL.md)
 
 ## 文档与引用
 

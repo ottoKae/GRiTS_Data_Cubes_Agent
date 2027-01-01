@@ -76,7 +76,66 @@ grits --workspace study-plan catalog list
 
 `accepted_bins` 中至少有一个合格值，含有效零值。`qc_only_bins` 有记录但全部未通过质控。只有 `empty_bins` 会进入待查范围。`pass` 只描述返回记录的质控结果。即使所有记录合格，也可能存在空时段。表格和明确标记为模拟的序列不生成检索建议。遇到多个候选轨道、输入不可用或缺少 SCL 时，应先解决选择和登记问题。`outside_grid` 需要复核瓦片、轨道与窗口，此时不计算时间缺口，也不生成检索建议。
 
-`searches` 合并产品与时段相同的请求，时间采用 UTC 左闭右开区间。每项给出工具版本、访问条件和帮助命令。下载前需另查来源目录，核对日期约定、范围、账户权限、数据量和费用，再决定是否授权。规划过程不联网、不运行生产工具、不估算费用、不写数据。生产工具完成新批次后，可在新工作区登记需要的批次组合，再次核查。
+`searches` 合并产品与时段相同的请求，时间采用 UTC 左闭右开区间。每项给出工具版本、访问条件和帮助命令。下载前需另查来源目录，核对日期约定、范围、账户权限、数据量和费用，再决定是否授权。离线规划过程不联网、不运行生产工具、不估算费用、不写数据。生产工具完成新批次后，可在新工作区登记需要的批次组合，再次核查。
+
+## 在线检索
+
+**给出坐标、UTC 日期和变量名。** `--plan` 保持离线。`--online` 先核对同一工作区登记的本地数据，再向公开目录发送产品和缺少的时段。部分服务还会收到坐标或所在格网。请使用点位查询，窗口宽度为零。敏感地点可只做离线检查。查询公开元数据无需账户。
+
+```sh
+grits init study
+grits --workspace study catalog list
+grits --workspace study query --lon 113.971149 --lat 22.527422 --start 2025-12-01 --end 2026-01-01 --variables ntl.a2 s3.lst era5.t2m --online
+```
+
+已有立方体时，请[先登记归档](#规划待检索时段)。空工作区只检查请求范围，无法判断其他目录里是否已有文件。仅有质控未通过记录的时段、表格、明确标记为模拟的序列和读取异常的输入都会跳过。对于 NTL、S3、ERA5、S5P，坐标在已登记格网外时可另查新地点，标记为 `outside_registered_grid`。按景产品在当月请求范围内只要有记录，就不会逐景寻找其他漏景。
+
+### 如何读计划
+
+`series` 给出本地证据，`searches` 列出检索时段、访问要求与工具版本，`jobs` 逐项报告在线结果。相同产品和时段合并检索，例如同一 Landsat 产品的红光和 NDVI。S1 和 HLS 按年拆分，避免把不同年份的月份交叉组合。
+
+| 工具 | 公开目录与大小口径 | 确认一次后执行的操作 |
+| --- | --- | --- |
+| NTL | [NASA CMR](https://cmr.earthdata.nasa.gov/search/site/docs/search/api.html)，VNP46A1–A4 的 002 集合，原生 10° 瓦片 HDF5 文件 | 由 NTL 使用本机 netrc 认证，通过 Earthdata Cloud 在字节上限内下载清单文件 |
+| S3 | [Planetary Computer](https://planetarycomputer.microsoft.com/docs/quickstarts/reading-stac/)，与 1° 格网相交的 NTC 产品，每个产品 5 个核心文件 | 重新建立清单，核对名称、大小和校验值，再按上限下载 |
+| S1 | NASA CMR，覆盖该点的 OPERA RTC 突发影像，统计 VV 与 VH 两个 TIFF | 用 `doctor` 预检月合成配置。整瓦片处理可能需要更多突发影像 |
+| S2 | [Earth Search](https://earth-search.aws.element84.com/v1/collections/sentinel-2-c1-l2a)，红光、近红外和 SCL | 离线预检光谱流程。读取器仍需单独发布并绑定的 SCL 质量层 |
+| HLS | NASA CMR，L30 和 S30 v2 完整颗粒 | 检索一个瓦片的场景。只取部分波段时传输量可能更小 |
+| Landsat | Planetary Computer，C2 L2 或 MSS L1，仅参考整景目标波段和 QA 的解码大小 | 获取格网元数据，冻结瓦片清单。传输量取决于 COG 分段读取和压缩率 |
+| ERA5 | [NCAR GDEX](https://gdex.ucar.edu/datasets/d633000/)，全球逐月地表文件，小时数按文件覆盖时段统计 | 为点位周围的小范围规划 NCSS 子集。全球文件大小仅作参考 |
+| S5P | [Copernicus Data Space](https://documentation.dataspace.copernicus.eu/APIs/OData.html)，OFFL NO₂ L2 过境记录，即使查到零条也标记为 `reference_only` | 使用本机 Earth Engine 项目查询 [L3 清单](https://developers.google.com/earth-engine/datasets/catalog/COPERNICUS_S5P_OFFL_L3_NO2)，会使用项目配额。查看 `plan/plan.json` 和独立的原生计划编号 |
+
+* `candidates` 是目录条目数，`distinct_dates` 按条目起始日期去重。ERA5 请看各变量的 `candidate_hours`。文件仅覆盖部分请求时，请缩短时段或减少变量。目录命中不能保证像元通过质控。`no_matches` 只表示本次时段和筛选条件下未找到匹配项。`incomplete` 表示查询不完整，不给数量或确认编号。一次最多查询 64 个时段，每次分页检索最多取 64 页，超出时请缩短日期范围。
+* 卫星产品的 `candidate_bins` 和 `unmatched_bins` 沿用本地的时间单位。`unmatched_windows` 列出前 12 段没有目录候选的时段，`additional_windows` 给出其余段数。S5P 的 L2 过境记录不能用来判定 L3 缺口。
+* `known_bytes` 只合计有大小信息的目标文件。总量未知或未发起查询时，`estimated_bytes` 为 `null`。单列的 `reference_bytes` 不计入传输量。估算不含协议开销、重试、建库空间和费用。`estimated_cost` 保留为空。
+* 瓦片重叠时，`tile_options` 分别列出候选数量和字节数。选定瓦片后才给出对应的总量估算，例如加上 `--tile 49QHE` 再查。S1 和 Landsat 在交接前需要 MGRS 瓦片。S1 有多条轨道时，按返回的方向和相对轨道号指定例如 `--track 49QHE_ASCENDING_TK11`。请核对瓦片能覆盖选点。整瓦片任务的范围可能大于点位检索。S1 与 HLS 交接前需要完整的末月。
+
+### 逐项确认
+
+先检查 `source`、`revision`、日期、格网、`size_basis`、`action` 和 `provider_args`，确认访问权限和费用。普通在线查询不会安装或运行独立工具。需要时[单独安装对应工具](#选择工具)。决定执行后，在同一个查询后追加 `--confirm JOB_ID`，填入已审阅任务的编号。若 `action=download`，还需用 `--max-mib` 指定本人接受的正整数上限，至少达到 `minimum_mib`。1 MiB 等于 1,048,576 字节。上限约束当前任务的产品传输，每个任务单独计量。
+
+以下命令替换两个占位符后**可能下载真实文件**。仅对上例中已核对的 NTL 或 S3 任务使用。
+
+```sh
+grits --workspace study query --lon 113.971149 --lat 22.527422 --start 2025-12-01 --end 2026-01-01 --variables ntl.a2 s3.lst era5.t2m --online --confirm JOB_ID --max-mib LIMIT
+```
+
+其余六类规划操作省略 `--max-mib`。`prepared` 表示原生规划或预检步骤完成。请先检查产物和 `after_review` 中的后续参数，再在任务目录中通过 `grits run ID -- ...` 手动调用对应工具。后续步骤不会自动执行。S5P 下载还要使用原生计划编号。
+
+Agent 会重新核对工作区、本地证据、参数、工具版本与当前文件清单。任务若有变化，需要重新确认。程序不会执行保存的 JSON。每项任务在 `.grits/requests/JOB_ID/` 下新建私有目录，保留审阅信息、步骤日志和成功回执。目录已存在时拒绝重复执行。中断后先核实已传输的文件和原工具的续传规则。下载完成后仍需用原工具建库、质控，再显式登记。
+
+```python
+from grits_agent import GRiTS
+
+db = GRiTS("study")
+point = db.point(113.971149, 22.527422)
+variables = ["ntl.a2", "s3.lst", "era5.t2m"]
+plan = db.online_plan(point, "2025-12-01", "2026-01-01", variables)
+for job in plan["jobs"]:
+    print(job["source"], job["status"], job["estimated_bytes"], job.get("job_id"))
+```
+
+人工核对后，Python 调用方可在同一组参数上用 `db.handoff(..., job_id=reviewed_id, max_mib=approved_limit)` 确认一次限量下载。请勿将确认写入无人值守循环。[可选的 MCP 工具](AGENT.zh-CN.md#在线检索)仅返回计划。
 
 ## 接入表格
 

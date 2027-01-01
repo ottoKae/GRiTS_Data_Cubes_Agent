@@ -56,6 +56,18 @@ codex mcp add grits-local -- /absolute/path/to/python -I -B -m grits_agent --wor
 
 先检查 `local_catalog` 返回的 `reader_issues`，把 S2/SCL 版本不匹配与数据缺口分开报告，保留现有环境。从 `plannable` 选择变量，缺少的输入也要显式列出。调用 `query_series`，设 `view="plan"`，UTC 日期从 `2017-01-01` 到 `2026-01-01`，不含结束日。分开报告本地登记、待选轨道或瓦片、全部未通过质控的时段和待检索窗口。逐景产品的空月份只提示应核对目录，不能据此断言线上有数据、推算文件数和费用或认定用户批准下载。超过 250 个窗口请分段查询。MCP 无权扫描目录、修改登记或运行建议中的帮助命令。[规划口径](USAGE.zh-CN.md#规划待检索时段)
 
+## 在线检索
+
+*“查深圳湾公开点位东经 113.971149°、北纬 22.527422° 在 2025 年 12 月的本地 A2 夜光和 S3 地表温度。允许向公开目录查询缺口。列出每项的来源、范围和估算 MiB，停在下载之前。”*
+
+只有允许将坐标或格网、日期和产品发送给公开目录时，才启用此工作区服务。以下示例使用独立名称，原有离线服务保持不变。
+
+```sh
+codex mcp add grits-online -- /absolute/path/to/python -I -B -m grits_agent --workspace /absolute/path/to/study mcp --online
+```
+
+调用 `online_plan`，指定 `variables=["ntl.a2","s3.lst"]`、`start="2025-12-01"` 和 `end="2026-01-01"`。工具先核对本地记录。分开报告传输量未知、仅供参考和查询不完整的情况，说明每个工具实际能执行哪一步。任务编号不代表授权。MCP 无法确认任务、安装软件或下载数据。由用户在[命令行或 Python](USAGE.zh-CN.md#在线检索)中核对并确认。如果未提供此工具，请保留离线规划结果。
+
 ## 断开服务
 
-移除服务时按名称执行 `codex mcp remove grits` 或 `codex mcp remove grits-local`。这一步不改变数据立方体和 Python 环境。
+移除服务时按名称执行 `codex mcp remove grits`、`codex mcp remove grits-local` 或 `codex mcp remove grits-online`。这一步不改变数据立方体和 Python 环境。
