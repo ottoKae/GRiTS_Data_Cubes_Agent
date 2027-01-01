@@ -33,6 +33,102 @@ def _boundary(client, args):
     return None
 
 
+def _projects(sub):
+    project = sub.add_parser(
+        "project", allow_abbrev=False, help="Manage a local data cube project without a model or server"
+    )
+    actions = project.add_subparsers(dest="step", required=True)
+
+    def command(name, help_text, parent=actions):
+        parser = parent.add_parser(name, help=help_text, description=help_text, allow_abbrev=False)
+        parser.add_argument("folder", type=Path, nargs="?", help="Project folder (or pass --workspace)")
+        return parser
+
+    create = command("init", "Save a local boundary, UTC interval, variables and cumulative product cap")
+    _boundary_options(create, saved=True)
+    create.add_argument("--name")
+    create.add_argument("--start", required=True, help="First UTC day, YYYY-MM-DD")
+    create.add_argument("--end", required=True, help="Exclusive UTC end, YYYY-MM-DD")
+    keys = create.add_mutually_exclusive_group(required=True)
+    keys.add_argument("--variables", nargs="+", help="Explicit regional keys such as s2.ndvi s1.vv")
+    keys.add_argument("--sources", nargs="+", help="Defaults for s1 s2 hls landsat ntl s3 era5")
+    create.add_argument("--tile")
+    create.add_argument("--track")
+    create.add_argument(
+        "--budget-mib", type=int, default=0, help="Project transfer ceiling in MiB (default 0)"
+    )
+    command("demo", "Create an offline, synthetic five-year project in an empty folder")
+    plan = command("plan", "Check local gaps without downloading data")
+    plan.add_argument("--online", action="store_true", help="Also request public catalogue metadata")
+    download = command("download", "Recheck confirmed jobs, transfer, verify and register their cubes")
+    download.add_argument("--confirm", nargs="+", metavar="JOB_ID", required=True)
+    download.add_argument("--max-mib", type=int, required=True, help="Total transfer cap for this call")
+    command("status", "Show registered coverage, quality and remaining transfer budget")
+    command("build", "Build offline from registered archives and resume verified chunks")
+    update = command("update", "Rescan local archives for new observations without downloading")
+    update.add_argument("--end", help="Extend to this exclusive UTC date")
+    rows = command("series", "Export registered observations with native units, grid and QC counts")
+    rows.add_argument("--variable")
+    rows.add_argument("--csv", type=Path, help="New local CSV file (default JSON to stdout)")
+    report = command("report", "Write a self-contained, offline GRiTS Explorer HTML snapshot")
+    explore = command("explore", "Create and open a local GRiTS Explorer snapshot", sub)
+    explore.add_argument("--no-open", action="store_true", help="Write the file without opening a browser")
+    for action in (report, explore):
+        action.add_argument("--output", type=Path, help="New local .html path")
+        action.add_argument("--lang", choices=["en", "zh"], default="en")
+
+
+def _project(args):
+    from .project import Project
+
+    if args.workspace is not None and args.folder is not None:
+        raise ValueError("Specify the project folder once, as a positional argument or with --workspace")
+    folder = args.workspace or args.folder
+    step = "explore" if args.action == "explore" else args.step
+    if step in ("init", "demo") and folder is None:
+        raise ValueError("Specify a project folder to create")
+    if step == "init":
+        area = _boundary(GRiTS(folder), args)
+        if area is None:
+            raise ValueError("Use --bbox, --geojson or --region")
+        return Project.create(
+            folder,
+            args.region or area,
+            args.start,
+            args.end,
+            args.variables,
+            sources=args.sources,
+            tile=args.tile,
+            track=args.track,
+            budget_mib=args.budget_mib,
+            name=args.name,
+        ).config
+    if step == "demo":
+        return Project.demo(folder).status()
+    project = Project(folder or Path.cwd())
+    match step:
+        case "plan":
+            return project.plan(online=args.online)
+        case "download":
+            return project.download(args.confirm, max_mib=args.max_mib)
+        case "build":
+            return project.build()
+        case "update":
+            return project.update(end=args.end)
+        case "status":
+            return project.status()
+        case "series":
+            return project.series(args.variable, csv_path=args.csv)
+        case "report" | "explore":
+            path = project.report(args.output, language=args.lang)
+            result = {"report": str(path)}
+            if step == "explore" and not args.no_open:
+                import webbrowser
+
+                result["opened"] = webbrowser.open(path.as_uri())
+            return result
+
+
 def parser():
     p = argparse.ArgumentParser(
         prog="grits", description="Explore GRiTS Data Cubes and query registered data."
@@ -144,6 +240,7 @@ def parser():
     )
     query.add_argument("--confirm", metavar="JOB_ID", help="Recheck and run one reviewed --online job")
     query.add_argument("--max-mib", type=int, help="Required transfer limit for a confirmed download")
+    _projects(sub)
     mcp = sub.add_parser("mcp", allow_abbrev=False, help="Serve read-only tools over stdio")
     mcp.add_argument("--online", action="store_true", help="Expose public metadata lookup in this workspace")
     return p
@@ -152,6 +249,8 @@ def parser():
 def dispatch(args):
     client = GRiTS(args.workspace)
     match args.action:
+        case "project" | "explore":
+            return _project(args)
         case "tools":
             return client.tools(args.term, args.source)
         case "shenzhen":

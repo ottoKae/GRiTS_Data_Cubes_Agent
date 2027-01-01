@@ -19,7 +19,7 @@ import numpy as np
 import xarray as xr
 from test_online import POINT, START, cmr, granule
 
-from grits_agent import GRiTS, batch_worker, batches, catalogues, cli, manager
+from grits_agent import GRiTS, Project, batch_worker, batches, catalogues, cli, manager
 
 END = "2025-12-02"
 MONTH = "e5.oper.an.sfc.128_167_2t.ll025sc.2025120100_2025123123.nc"
@@ -71,6 +71,8 @@ def test_ntl_handoff_builds_then_registers_verified_native_tile(db, tmp_path, mo
     cmr(monkeypatch, granule(size=fixture.stat().st_size))
     args = area or POINT, START, END, ["ntl.a2"]
     (job,) = db.online_plan(*args, build=True)["jobs"]
+    if area:
+        project = Project.create(tmp_path, *args, budget_mib=job["minimum_mib"])
     # Substitute only the authenticated fetch. Keep the real build, replay and query.
     original = subprocess.run
 
@@ -93,6 +95,8 @@ def test_ntl_handoff_builds_then_registers_verified_native_tile(db, tmp_path, mo
     assert db.timeseries(*args)["series"]["ntl.a2"]["records"][0]["value"] == 17.5
     assert db.online_plan(*args, build=True)["jobs"] == []
     if area:
+        assert project.budget["charged_bytes"] == fixture.stat().st_size
+        assert len(project.series()) == 1
         subset = result.pop("regional")
         assert subset["status"] == "registered"
         assert subset["region_id"] == job["region_id"]
@@ -244,12 +248,16 @@ def test_era5_full_processor_and_offline_recovery(db, tmp_path, monkeypatch, cap
     requests = _stub_ncss(monkeypatch, payload)
     args = area or POINT, START, END, ["era5.t2m"]
     (job,) = db.online_plan(*args, build=True)["jobs"]
+    if area:
+        project = Project.create(tmp_path, *args, budget_mib=2)
     result = db.handoff(*args, job_id=job["job_id"], build=True, max_mib=2)
     assert result["status"] == "registered" and result["transferred_bytes"] == len(payload)
     group = db.timeseries(*args)["series"]["era5.t2m"]
     assert group["returned"] == 24 and group["missing_hours"] == 0
     assert not db.online_plan(*args, build=True)["remote_checked"]
     if area:
+        assert project.budget["charged_bytes"] == len(payload)
+        assert project.status()["series"]["era5.t2m"]["labelled_hours"] == 24
         assert job["target_centres"] == 4 and job["subset"]["bbox"] == [113.75, 22.5, 114, 22.75]
         assert result["regional"]["records"] == 24 and group["origin"] == "regional_cube"
         assert [r["value"] for r in group["records"]] == np.median(values, axis=(1, 2)).tolist()

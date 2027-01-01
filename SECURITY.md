@@ -28,6 +28,12 @@ Use trusted local WGS84 files. [Regional builds](docs/REGIONS.md) save normalize
 
 Online discovery can disclose bounding boxes or source tiles even for a polygon with holes. A confirmation includes the normalized boundary identity and a refreshed catalogue selection. A different polygon requires a fresh review. The same COG range controls and native transfer limits apply. The limit excludes catalogue requests and local storage. A native batch may remain available after a regional crop fails. Check the local registrations before retrying.
 
+## Projects and offline reports
+
+Use a trusted local folder. Keep `project.yaml`, `.grits/`, inputs and exports private. The project's transfer ledger covers calls through this workspace. It cannot enforce provider billing or account quotas. Keep held reservations after failures with uncertain byte counts. Recheck provider receipts before increasing the ceiling. Standalone provider commands use their own controls.
+
+The [Explorer snapshot](docs/PROJECTS.md) is a local HTML document with embedded scripts, geography, quality counts, series and sampled map values. Opening it needs no server. CSV exports can include values and grid identifiers. Review the contents before sharing any export. An ignored folder protects against accidental Git staging only. Keep credentials in the provider's approved local authentication mechanism.
+
 ## MCP access
 
 The default server has no workspace. It provides five read-only tools using bundled files and synthetic examples. It offers no shell, arbitrary file reader, installer, remote search, data download or order tool. Use an absolute interpreter path from a trusted environment and keep the working directory separate from untrusted code.

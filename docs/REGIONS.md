@@ -1,6 +1,6 @@
 # Build a regional data cube
 
-[Home](../README.md) · [简体中文](REGIONS.zh-CN.md) · [Register inputs](USAGE.md#native-grids) · [AI clients](AGENT.md)
+[Home](../README.md) · [简体中文](REGIONS.zh-CN.md) · [Register inputs](USAGE.md#native-grids) · [AI clients](AGENT.md) · [Projects and Explorer](PROJECTS.md)
 
 A boundary can select many cells on one grid and none on another. GRiTS uses the same WGS84 geometry for every source. It keeps each source's sample positions, units, UTC labels and quality masks.
 

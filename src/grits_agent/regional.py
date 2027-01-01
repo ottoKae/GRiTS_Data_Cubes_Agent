@@ -189,6 +189,7 @@ def query(
     track,
     *,
     build=False,
+    incremental=False,
     planning=False,
     online=False,
     inputs=None,
@@ -202,18 +203,37 @@ def query(
         index = _local(folder / "areas")
         index.mkdir(mode=0o700, exist_ok=True)
         with TemporaryDirectory(prefix=".build-", dir=index) as tmp:
-            out = area_store.Frames(area, start, end, path=Path(tmp) / "batch")
+            existing = {}
+            if incremental:
+                existing = {
+                    r["identity"]: r
+                    for r in area_store.rows(folder, info["region_id"], keys, start, end, tile, track)
+                }
+            out = area_store.Frames(area, start, end, path=Path(tmp) / "batch", existing=existing)
             _extract(client, roots, out, keys, tile, track)
-            summary = _series(out.rows, keys, out.status, start, end)
+            combined = [*existing.values(), *out.rows] if existing else out.rows
+            summary = _series(combined, keys, out.status, start, end)
             for g in summary.values():
                 g.pop("records", None)
             if not out.rows:
+                if (
+                    incremental
+                    and existing
+                    and not any(
+                        isinstance(state, dict) and state.get("status") == "needs_selection"
+                        for state in out.status.values()
+                    )
+                ):
+                    return {"status": "unchanged", "aoi": info, "reused": len(existing), "series": summary}
                 return {"status": "no_data", "aoi": info, "series": summary}
             if current != area_store.catalogues(roots, keys):
                 raise ValueError("Source catalogue changed during the build")
             out.z.attrs["catalogues"] = current
             out.finish()
-            return dict(area_store.publish(folder, out.path, job=receipt), series=summary)
+            batch = dict(area_store.publish(folder, out.path, job=receipt), series=summary)
+            if incremental:
+                batch["reused"] = out.reused
+            return batch
 
     intervals = {}
     stored = list(
@@ -235,10 +255,8 @@ def query(
         state.update(out.status)
         for row in out.rows:
             old = registered.get(row["identity"])
-            if old is None:
+            if not area_store.consistent(old, row):
                 fresh.append(row)
-            elif any(row[k] != old[k] for k in ("frame_sha256", "metadata", "grid", "unit", "value")):
-                raise ValueError("Native observation conflicts with the registered region")
     direct = {r["variable"] for r in fresh}
     groups = _series(stored + fresh, keys, state, start, end)
     for key, g in groups.items():

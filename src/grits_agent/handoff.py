@@ -327,11 +327,12 @@ def run(folder, job, rows, files, max_mib):
     target = folder / "requests" / job["job_id"]
     if target.resolve() != target or target.exists():
         raise ValueError("Unsafe or already used job directory. Inspect the existing receipt first.")
-    from . import batches
+    from . import batches, budget
 
     if native:
         batches.preflight(target, job)
     executable = manager.executable(job["source"]) if job["provider_args"] else None
+    debit = budget.reserve(folder, job["job_id"], max_mib) if download else None
     target.mkdir(parents=True, mode=0o700, exist_ok=False)
     receipt = dict(job, max_mib=max_mib)
     for name, data in {"review.json": receipt, **files}.items():
@@ -381,6 +382,10 @@ def run(folder, job, rows, files, max_mib):
             if type(count) is not int or not job["estimated_bytes"] <= count <= max_mib * 2**20:
                 raise ValueError("Provider transfer receipt disagrees with this job's limit")
             result[field] = count
+        if debit is not None and not ("reserved_bytes" in result or "transferred_bytes" in result):
+            # Legacy file-only jobs have no independently verified byte receipt.
+            result["reserved_bytes"] = max_mib * budget.MIB
+        budget.settle(folder, debit, result)
     with (target / "receipt.json").open("x", encoding="utf-8") as stream:
         json.dump(result, stream, indent=2)
     return batches.register(folder, job["job_id"]) if native else result

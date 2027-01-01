@@ -1,6 +1,6 @@
 # GRiTS tools for an AI assistant
 
-[Home](../README.md) · [简体中文](AGENT.zh-CN.md) · [Local workspace](USAGE.md) · [Security](../SECURITY.md)
+[Home](../README.md) · [简体中文](AGENT.zh-CN.md) · [Local workspace](USAGE.md) · [Security](../SECURITY.md) · [Projects and Explorer](PROJECTS.md)
 
 ## Connect one client
 
@@ -43,6 +43,8 @@ codex mcp add grits-local -- /absolute/path/to/python -I -B -m grits_agent --wor
 This adds `local_catalog`, `query_series` and `local_case` for that workspace. Start with coverage and check spatial support. Ask for records only when authorized. The service omits source IDs and raw paths. It may send coordinates, variable names, units, coverage, dates and values to the host. Requests for more than 250 records per variable must use a narrower interval. Use the CLI for detailed provenance or errors. Keep all credentials, private identifiers and paths out of metadata.
 
 `needs_selection` asks for a tile or track. `outside_grid` means the required window, cell or global weather node falls outside the archive. `missing_input` needs registration or an export. `outside_sample` is outside the case period. `no_record` means no observation. `rejected` means records exist but none passed. `partial` indicates a mixture of accepted and unavailable records or expected slots. `pass` may include zero. ERA5 also reports expected and missing UTC hours. Other local series count returned records. S3 separately counts passes without coverage.
+
+In a workspace with `project.yaml`, `project_status` also provides read-only counts by label month, QC totals and a budget summary. This tool omits the project name and geometry. Other connected workspace tools may return locations and values. [Create projects, download, update and export in Python or the CLI](PROJECTS.md) without configuring MCP.
 
 ### Ask about one point
 

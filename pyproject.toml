@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "grits-data-cubes-agent"
-version = "0.1.0rc8"
-description = "One local client for GRiTS Data Cubes, with read-only tools for AI hosts"
+version = "0.1.0rc9"
+description = "Local GRiTS projects, download plans, data cubes and an offline explorer"
 readme = "README.md"
 requires-python = ">=3.12"
 license = "LicenseRef-GRiTS-Noncommercial-1.0"
@@ -34,6 +34,7 @@ s3 = [
 ]
 era5 = ["numpy>=2", "pyarrow>=18", "xarray>=2025.3", "zarr>=3.1,<4"]
 regions = [
+    "PyYAML>=6",
     "shapely>=2.0,<3", "pyproj>=3.6,<4", "affine>=2.4", "numpy>=2",
     "pyarrow>=18", "xarray>=2025.3", "zarr>=3.1,<4",
 ]
@@ -46,7 +47,7 @@ grits = "grits_agent.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-grits_agent = ["*.json", "*.csv"]
+grits_agent = ["*.json", "*.csv", "explorer.html"]
 
 [tool.ruff]
 line-length = 110

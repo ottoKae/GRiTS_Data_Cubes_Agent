@@ -4,7 +4,7 @@
 <h1 align="center">GRiTS Agent</h1>
 <p align="center">
   <strong>One installation for exploring Earth observations across space and time</strong><br>
-  <em>Gridded Time Series · Python · CLI · MCP</em>
+  <em>Gridded Time Series · Python · CLI · Offline Explorer · Optional AI</em>
 </p>
 <p align="center">
   <a href="pyproject.toml"><img src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&amp;logoColor=white" width="95" alt="Python 3.12"></a>
@@ -14,11 +14,11 @@
 
 <p align="center"><a href="README.zh-CN.md">简体中文</a> · <strong>English</strong></p>
 
-<p align="center"><a href="#shenzhen-bay-time-series">Shenzhen Bay</a> · <a href="#choose-a-data-tool">12 tools</a> · <a href="#quick-start">Start</a> · <a href="docs/REGIONS.md">Regions</a><br><a href="#ai-agent">AI Agent</a> · <a href="docs/specification/README.md">Specification</a> · <a href="docs/LICENSING.md">License</a></p>
+<p align="center"><a href="#shenzhen-bay-time-series">Shenzhen Bay</a> · <a href="#choose-a-data-tool">12 tools</a> · <a href="#quick-start">Start</a> · <a href="docs/PROJECTS.md">Project &amp; Explorer</a><br><a href="docs/REGIONS.md">Regions</a> · <a href="#ai-agent">AI Agent</a> · <a href="docs/specification/README.md">Specification</a> · <a href="docs/LICENSING.md">License</a></p>
 
 🛰️ **Find a product.** Search 12 independently maintained tools. Install just the ones you need from one command line.<br>
 📦 **Read a time series.** Query a point, a rectangle, a district or a polygon across local cubes.<br>
-🔎 **Build from seven sources.** Review gaps, cap each transfer and check the verified local results.
+🔎 **Build without AI.** Use Python or the CLI to review gaps and download from seven sources. Open the maps and time series in [GRiTS Explorer](docs/PROJECTS.md).
 
 ## Shenzhen Bay time series
 
@@ -45,32 +45,30 @@ USGS Landsat. NASA OPERA, HLS, Black Marble and lidar products. Planet Labs scen
 
 ```mermaid
 flowchart TD
-    A["AI assistant"] -->|"Read-only MCP"| G["GRiTS Agent"]
-    B["Python or CLI"] --> G
-    G --> P["Reviewed versions"]
-    G --> Q["Point or region · dates · variables"]
-    P -. "Install or update" .-> R["Independent tools"]
-    R --> C["Points · grids · regional subsets"]
-    Q --> F["Grid and QC checks"]
-    F --> D["Empty time bins"]
-    D -. "Opt in" .-> O["Catalogues and sizes"]
-    O -. "Approve job and limit" .-> R
-    C -->|"Verify and register"| L[("Local data cubes")]
-    L -->|"Query by grid"| F
-    F --> V["Series by source"]
-    V --> M["Shared UTC months"]
+    U["Python scripts or CLI"] --> P["GRiTS Project<br/>project.yaml"]
+    P --> F["Check local coverage and QC"]
+    F --> B["Build from local archives"]
+    F -. "Online opt-in" .-> O["Catalogue preview"]
+    O -. "Confirm IDs and cap" .-> R["Independent tools<br/>Download and build"]
+    B --> L[("Verified local cubes<br/>Zarr v3 · Parquet")]
+    R --> L
+    L --> Q["Series by grid and time"]
+    Q --> E["GRiTS Explorer<br/>Offline maps and charts"]
+    Q --> V["Python · CSV"]
+    A["Optional AI assistant"] -->|"Read-only MCP"| Q
     classDef hub fill:#ffede0,stroke:#d96916,color:#5b2d00,stroke-width:2px
     classDef read fill:#e6f5f4,stroke:#14857d,color:#114640
     classDef build fill:#eaf2fc,stroke:#426ba6,color:#172f56
-    class G,O hub
-    class Q,F,V,M,D read
-    class P,R,L,C build
+    class P,E hub
+    class U,F,Q,V read
+    class O,R,B,L,A build
 ```
 
-**One client, independent releases.** Each tool keeps its own repository. The Agent uses [tested commits](src/grits_agent/versions.json). Dashed lines need your approval. MCP can preview jobs. Confirm one job and its limit from the CLI or Python. The Agent registers verified outputs alongside your existing cubes.
+**One project, independent releases.** Save the region, UTC interval, variables and budget once. Run the workflow directly from a program. The two dashed arrows require separate decisions to look up metadata and to transfer products. Each tool keeps its own repository and [tested revision](src/grits_agent/versions.json). A model can optionally read summaries through MCP.
 
 | Task | Available in this version |
 | --- | --- |
+| [Manage a project](docs/PROJECTS.md) | Save a boundary, track a cumulative product budget, resume verified chunks and export maps and series without a server |
 | Manage tools | 12 tools, seven task profiles and separate environments. [Preview updates](docs/USAGE.md#update-installed-tools) with `grits update` |
 | Find gaps | [Check local coverage](docs/USAGE.md#plan-a-search) for 19 variables, then [search public catalogues](docs/USAGE.md#online) for empty bins |
 | [Build regional cubes](docs/REGIONS.md) | Use one boundary across seven sources. Keep each grid and inspect counts, medians and masks by time and grid |
@@ -142,23 +140,39 @@ Keep a missing input, an empty time slot and a rejected observation separate. A 
 
 ## Quick start
 
-Use Python 3.12 in a fresh environment. The base client has no runtime dependencies. The commands below fetch the client software once, then work offline.
+**Try five years in two commands after installation.** Use Python 3.12 in a fresh environment. The `regions` extra includes the local readers for the demo. This example needs no AI model, MCP server, data account or internet connection after installation.
 
 ```sh
-python -m pip install "grits-data-cubes-agent @ https://github.com/ottoKae/GRiTS_Data_Cubes_Agent/archive/refs/heads/main.zip"
-grits shenzhen
-grits tools temperature
-grits install --profile optical
+python -m pip install "grits-data-cubes-agent[regions] @ https://github.com/ottoKae/GRiTS_Data_Cubes_Agent/archive/refs/heads/main.zip"
+grits project demo field
+grits explore field
 ```
 
-The last command previews a plan. To install one provider and inspect its help, run the next two commands yourself. Data access, quotas and orders stay with each provider.
+**GRiTS Explorer** opens a self-contained local HTML file. Select a date to see its map and QC, switch variables and export a CSV. The demo uses **synthetic** observations with gaps. For the published Shenzhen Bay flags, run `grits shenzhen`.
+
+**Start a real project** with a small rectangle. These two steps save the boundary, UTC dates and a cumulative 100 MiB ceiling, then check local gaps offline.
 
 ```sh
-grits install hls --apply
-grits run hls -- --help
+grits project init bay --bbox 113.9702 22.5269 113.9723 22.5280 --start 2025-11-01 --end 2025-12-01 --sources s2 hls --tile 49QHE --budget-mib 100
+grits project plan bay
 ```
+
+**Download without AI.** With permission to share search bounds, dates and products, use `grits project plan bay --online` for metadata. [Install the selected producer, review a job and confirm a cap](docs/PROJECTS.md#download-without-ai) in Python or the CLI. Product credentials and terms still apply.
 
 ## Usage examples
+
+**Read the demo with plain Python.** Run this from the parent of `field`. The rows keep the native unit, grid ID, valid and covered counts, and nulls for rejected observations.
+
+```python
+from grits_agent import Project
+
+project = Project("field")
+print(project.status()["series"]["s2.ndvi"])
+rows = project.series("s2.ndvi")
+print(rows[0]["stamp"], rows[0]["value"], rows[0]["valid"])
+```
+
+[Python download example](examples/project_download.py) · [Reuse archives, update a project and export results](docs/PROJECTS.md)
 
 **Reproduce the coverage result** from the [released flags](src/grits_agent/shenzhen.csv). Only month and two pass indicators are included.
 
@@ -191,24 +205,11 @@ grits --workspace districts query --region bay --start 2025-11-14 --end 2025-11-
 
 This box contains 144 night-light cell centres, 25 S3 cell centres and one ERA5 node. Those counts describe the grids. Availability and quality are separate checks. [Select a district, use GeoJSON and open a cube](docs/REGIONS.md)
 
-**Preview a single day.** Start with an empty workspace or reuse an existing one. These commands send the point or grid, products and gaps to public catalogues. They only retrieve metadata.
-
-```sh
-grits init study
-grits --workspace study query --lon 113.971149 --lat 22.527422 --start 2025-11-14 --end 2025-11-15 --variables ntl.a2 s3.lst era5.t2m --online --build
-```
-
-Check each job’s footprint. NTL fetches a 10° tile, S3 covers a 1° cell and ERA5 requests an hourly subset. The global ERA5 file size is a reference. [Review the budget and approve one build](docs/USAGE.md#build-and-register).
-
-**Plan all seven sources at the same coordinate.** Use whole UTC months for S1 and HLS. S2 and Landsat keep individual scenes. The example specifies a tile and S1 orbit.
-
-```sh
-grits --workspace study query --lon 113.971149 --lat 22.527422 --start 2025-11-01 --end 2025-12-01 --variables s1.vv s1.vh s2.ndvi hls.ndvi landsat.red landsat.ndvi ntl.a2 s3.lst era5.t2m --tile 49QHE --track 49QHE_ASCENDING_TK11 --online --build
-```
-
-After `status=registered`, omit `--online --build` and query offline. Use `--compare` to find shared months. A rejected record stays empty. [Read the quality rules](docs/USAGE.md#point-cube) · [Finish a download offline](docs/USAGE.md#build-and-register)
+For full-resolution point and region jobs, see [point builds](docs/USAGE.md#point-cube) and [native grid downloads](docs/USAGE.md#build-and-register).
 
 ## AI Agent
+
+Optional. Installing the `agent` extra enables natural-language queries. A connected project can expose `project_status`. Only Python and the CLI can authorize transfers.
 
 Ask an MCP-capable assistant *“How many months did HLS add to the Shenzhen Bay S2 sample? Show the overlap and the gaps.”* Its `shenzhen_coverage` tool recomputes **31 additional months**, 53 shared months and 19 gaps.
 

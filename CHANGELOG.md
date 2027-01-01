@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.0rc9
+
+* Create a [local project](docs/PROJECTS.md) with a saved region, UTC dates, variables and a cumulative transfer budget. Python and the CLI can check inventory, preview catalogues, confirm jobs, build, resume and update without an AI host.
+* Add [GRiTS Explorer](docs/PROJECTS.md#open-your-first-map), a self-contained bilingual HTML snapshot with native-grid previews, observation values, QC, monthly coverage and CSV export. Include an offline five-year synthetic demo.
+* Keep MCP optional and read-only. A connected project exposes `project_status` with coverage counts and budget summaries. Add an AI-free installation and Explorer smoke test to each client platform.
+
 ## 0.1.0rc8
 
 * Add [regional cubes](docs/REGIONS.md) for S1, S2, HLS, Landsat, Black Marble, S3 and ERA5. Select a rectangle, administrative feature, Polygon or MultiPolygon. Reuse a named boundary from Python, the CLI or read-only MCP.

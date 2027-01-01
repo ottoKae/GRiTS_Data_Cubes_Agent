@@ -1,7 +1,9 @@
 include README.zh-CN.md
 include docs/REGIONS.md docs/REGIONS.zh-CN.md
+include docs/PROJECTS.md docs/PROJECTS.zh-CN.md
+include src/grits_agent/explorer.html
 include scripts/providers.py
-include examples/series.py
+include examples/series.py examples/project_download.py
 include examples/shenzhen_bay.ipynb
 include examples/shenzhen_bay/queries.py
 include examples/shenzhen_bay/read_context.py
