@@ -2,7 +2,7 @@
 
 Use a dedicated environment and review [pinned provider revisions](src/grits_agent/versions.json) before installing them. Installing or invoking a provider runs external software with the permissions of your account. Inspect its documentation, dependencies, credentials, quotas and any order confirmation. The CLI preview and built-in examples need no data accounts.
 
-`grits update` is an offline comparison of local markers and bundled pins. A matching marker alone does not prove package integrity. Keep the provider directory private and trusted. Only `--apply` authorizes software installation. The maintainer's `scripts/providers.py --github` checks public GitHub metadata and requires Git. Review the resulting diff and provider code before installing any changed revision.
+`grits update` is an offline comparison of local markers and bundled pins. A matching marker alone does not prove package integrity. Keep the provider directory private and trusted. The CLI requires `--apply` for software installation. The optional Explorer installer requires a startup flag and a separate confirmation. The maintainer's `scripts/providers.py --github` checks public GitHub metadata and requires Git. Review the resulting diff and provider code before installing any changed revision.
 
 `catalog discover` inspects metadata only at a trusted path or its immediate children. Keep its local path names private. A workspace query with `--plan` may read local values to check QC. It returns counts and proposed search windows. It does not contact data services, execute suggested commands, or authorize orders.
 
@@ -10,7 +10,7 @@ Use a dedicated environment and review [pinned provider revisions](src/grits_age
 
 `query --online` is opt-in. It sends product names, requested or missing periods and, where needed, coordinates or grid bounds to fixed HTTPS catalogue endpoints. These requests can reveal an area of interest or gaps in local holdings. Use `--plan` for sensitive locations. Metadata lookup does not attach credentials or follow arbitrary links from a response. Treat returned metadata as untrusted and verify coverage, size, access terms and quotas separately.
 
-Only confirm a reviewed job in a trusted CLI or Python session. The identifier binds a fresh lookup to the workspace and action. It is neither a password nor proof of authorization. The confirmed provider can access its own credentials, make network requests and consume quotas. Each NTL or S3 download and each [build](docs/USAGE.md#build-and-register) needs a positive per-job MiB limit. The default ERA5 action prepares a plan. With `--build`, confirmation authorizes the selected NCSS subsets, processing and local registration. A separate manual invocation through `grits run` has the provider's own safeguards and permissions.
+Confirm a reviewed job only in a trusted local Explorer, CLI or Python session. The identifier binds a fresh lookup to the workspace and action. It is neither a password nor proof of authorization. The confirmed provider can access its own credentials, make network requests and consume quotas. Each NTL or S3 download and each [build](docs/USAGE.md#build-and-register) needs a positive per-job MiB limit. The default ERA5 action prepares a plan. With `--build`, confirmation authorizes the selected NCSS subsets, processing and local registration. A separate manual invocation through `grits run` has the provider's own safeguards and permissions.
 
 With `--point-cube`, only reviewed assets may be sampled. The reader checks HTTPS byte ranges and validators before accepting a body. The budget covers product ranges across bands and quality layers. Allow separately for catalogue pages, authentication, signing, headers, transport overhead and any new attempt. This feature cannot enforce a network-wide or billing limit.
 
@@ -27,6 +27,14 @@ Keep `.grits/requests/`, `.grits/batches/` and `.grits/points/` private. The Zar
 Use trusted local WGS84 files. [Regional builds](docs/REGIONS.md) save normalized geometry without feature attributes. Keep the original file, `.grits/boundaries/`, `.grits/areas/` and job receipts private. They can identify a study site, acquisition times and source scenes. A workspace-enabled host may see saved names, bounds, variables and summaries. Only connect a workspace appropriate for that host. The MCP server accepts names and rectangles, never arbitrary file paths.
 
 Online discovery can disclose bounding boxes or source tiles even for a polygon with holes. A confirmation includes the normalized boundary identity and a refreshed catalogue selection. A different polygon requires a fresh review. The same COG range controls and native transfer limits apply. The limit excludes catalogue requests and local storage. A native batch may remain available after a regional crop fails. Check the local registrations before retrying.
+
+## Interactive Explorer
+
+`grits explorer` binds only to IPv4 loopback on an automatically chosen port by default. Keep the private launch link in the terminal. The session secret moves from the URL fragment to per-tab storage. Browser API requests require the expected host, origin, session header and JSON body. Stop the process when finished. Never proxy, tunnel or expose this service to a shared network. Only use it on a trusted machine.
+
+Select trusted folders locally. Additional folders are read-only inputs. New projects and their private logs stay in the writable library. Selecting a folder or inspecting a cube uses local files. Public catalogue searches and optional OpenStreetMap tiles can reveal your area of interest. Keep both off for sensitive work. The browser uses the operator's local provider setup without asking for credentials. A time-limited preview is bound to the running session. Stopping a batch takes effect between jobs. Closing the browser alone does not stop it.
+
+The optional `--allow-install` flag exposes a per-tool installation button for the supported pinned providers. Review the target before confirming. This installs software under the running user's account and is independent of product download limits. The local server accepts no arbitrary executable, destination path or remote URL from the browser. MCP has no access to this confirmation interface.
 
 ## Projects and offline reports
 

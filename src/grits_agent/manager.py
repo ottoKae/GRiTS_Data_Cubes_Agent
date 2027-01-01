@@ -1,4 +1,4 @@
-"""A pinned tool registry. Installation and execution are human CLI actions only."""
+"""Pinned tool registry for explicitly approved local installations and jobs."""
 
 import json
 import os

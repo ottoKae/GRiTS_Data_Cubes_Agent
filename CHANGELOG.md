@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.0rc10
+
+* Add [interactive Explorer](docs/PROJECTS.md#interactive-explorer). Browse local projects, named regions, point observations and compatible native archives. Open additional read-only folders without moving data.
+* Draw a rectangle or import a polygon, preview online catalogues and confirm selected jobs under a shared limit. Registered results open in the same library. A stop request takes effect between jobs.
+* Share map playback, quality states, monthly coverage and CSV export between the live UI and the portable `grits explore` snapshot. Keep the local service separate from the read-only MCP interface.
+
 ## 0.1.0rc9
 
 * Create a [local project](docs/PROJECTS.md) with a saved region, UTC dates, variables and a cumulative transfer budget. Python and the CLI can check inventory, preview catalogues, confirm jobs, build, resume and update without an AI host.

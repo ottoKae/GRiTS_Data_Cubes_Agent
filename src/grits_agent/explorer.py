@@ -21,7 +21,7 @@ from .point_cube import _local
 from .project import _write
 
 
-def _collect(project, variable=None):
+def _collect(project, variable=None, *, split=True):
     project._current()
     c = project.config
     if variable is not None and variable not in c["variables"]:
@@ -32,7 +32,7 @@ def _collect(project, variable=None):
         wanted = [k for k in keys if k in records]
         if not wanted:
             continue
-        for area in project_chunks.parts(project.area, source):
+        for area in project_chunks.parts(project.area, source) if split else [project.area]:
             region = areas.describe(area)["region_id"]
             shapes[region] = area
             seen = set()
@@ -118,8 +118,8 @@ def _month(label):
     return int(label[:4]) * 12 + int(label[5:7]) - 1
 
 
-def snapshot(project, *, details):
-    records, shapes = _collect(project)
+def snapshot(project, *, details, saved_region=False):
+    records, shapes = _collect(project, split=not saved_region)
     c = project.config
     end = c["end"]
     months = _month(end) - _month(c["start"]) + int(not end.endswith("-01"))
@@ -152,10 +152,10 @@ def snapshot(project, *, details):
         "months": months,
         "synthetic": c.get("synthetic", False) or any(v["synthetic"] for v in info.values()),
         "series": info,
-        "budget": project.budget,
+        "budget": None if saved_region else project.budget,
         "catalogue": None,
     }
-    preview = project_plan.reviewed(project)
+    preview = None if saved_region else project_plan.reviewed(project)
     if preview:
         result["catalogue"] = {
             "checked_utc": preview["checked_utc"],
@@ -262,6 +262,10 @@ def _views(project, records, shapes):
     return result
 
 
+def asset(name):
+    return files("grits_agent").joinpath(name).read_text(encoding="utf-8")
+
+
 def report(project, output, language):
     if language not in ("en", "zh"):
         raise ValueError("Choose en or zh for the Explorer language")
@@ -275,6 +279,11 @@ def report(project, output, language):
     script = json.dumps(data, ensure_ascii=True, allow_nan=False, separators=(",", ":")).replace(
         "<", "\\u003c"
     )
-    template = files("grits_agent").joinpath("explorer.html").read_text(encoding="utf-8")
+    template = (
+        asset("explorer.html")
+        .replace("__VIEW__", asset("viewer.html"))
+        .replace("__STYLE__", asset("viewer.css"))
+        .replace("__VIEWER__", asset("viewer.js"))
+    )
     _write(path, template.replace("__LANG__", language).replace("__PROJECT__", script), new=True)
     return path

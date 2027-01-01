@@ -71,6 +71,25 @@ def _projects(sub):
     rows.add_argument("--variable")
     rows.add_argument("--csv", type=Path, help="New local CSV file (default JSON to stdout)")
     report = command("report", "Write a self-contained, offline GRiTS Explorer HTML snapshot")
+    app = sub.add_parser(
+        "explorer", allow_abbrev=False, help="Browse local cubes and download into new projects"
+    )
+    app.add_argument("folder", type=Path, nargs="?", help="Writable library (default ./grits-projects)")
+    app.add_argument(
+        "--catalog-root",
+        type=Path,
+        action="append",
+        default=[],
+        help="Read-only input or directory (repeatable)",
+    )
+    app.add_argument(
+        "--allow-install", action="store_true", help="Offer separately confirmed pinned tool setup"
+    )
+    app.add_argument("--port", type=int, default=0, help="Loopback port (default: automatically assigned)")
+    app.add_argument("--lang", choices=["en", "zh"], default="en")
+    app.add_argument(
+        "--no-open", action="store_true", help="Print the local session link without launching a browser"
+    )
     explore = command("explore", "Create and open a local GRiTS Explorer snapshot", sub)
     explore.add_argument("--no-open", action="store_true", help="Write the file without opening a browser")
     for action in (report, explore):
@@ -249,6 +268,19 @@ def parser():
 def dispatch(args):
     client = GRiTS(args.workspace)
     match args.action:
+        case "explorer":
+            from .explorer_server import serve
+
+            if args.workspace and args.folder:
+                raise ValueError("Specify the writable library only once")
+            return serve(
+                args.folder or args.workspace or Path("grits-projects"),
+                args.catalog_root,
+                port=args.port,
+                language=args.lang,
+                launch=not args.no_open,
+                allow_install=args.allow_install,
+            )
         case "project" | "explore":
             return _project(args)
         case "tools":

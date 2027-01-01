@@ -4,7 +4,7 @@
 <h1 align="center">GRiTS Agent</h1>
 <p align="center">
   <strong>一次安装，按位置和时间查询多源遥感数据</strong><br>
-  <em>Gridded Time Series · Python · CLI · 离线 Explorer · 可选 AI</em>
+  <em>Gridded Time Series · Python · CLI · Explorer · 可选 AI</em>
 </p>
 <p align="center">
   <a href="pyproject.toml"><img src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&amp;logoColor=white" width="95" alt="Python 3.12"></a>
@@ -18,7 +18,7 @@
 
 🛰️ **找工具**　从 12 个独立维护的项目中选择产品，在同一条命令行里按需安装。<br>
 📦 **查时序**　按坐标、矩形、行政区或多边形查询本地立方体。<br>
-🔎 **全程可不用 AI**　用 Python 或命令行检查缺口、限额下载和建库，在 [GRiTS Explorer](docs/PROJECTS.zh-CN.md) 联动查看地图与时序。
+🔎 **全程可不用 AI**　在 [GRiTS Explorer](docs/PROJECTS.zh-CN.md#交互式-explorer) 浏览本机立方体、下载七类数据。也可使用 Python 或命令行。
 
 ## 深圳湾多源时间序列
 
@@ -45,7 +45,7 @@ USGS Landsat、NASA OPERA、HLS、Black Marble 和激光雷达产品，Planet La
 
 ```mermaid
 flowchart TD
-    U["Python 脚本或命令行"] --> P["GRiTS Project<br/>project.yaml"]
+    U["Explorer · Python · 命令行"] --> P["GRiTS Project<br/>project.yaml"]
     P --> F["检查本地覆盖与质量"]
     F --> B["本地建库或增量更新"]
     F -. "主动联网" .-> O["目录检索与估算"]
@@ -53,7 +53,7 @@ flowchart TD
     B --> L[("已核验的本地立方体<br/>Zarr v3 · Parquet")]
     R --> L
     L --> Q["按格网和时间读取"]
-    Q --> E["GRiTS Explorer<br/>离线地图与时序"]
+    Q --> E["Explorer<br/>地图与时序"]
     Q --> V["Python · CSV"]
     A["可选 AI 助手"] -->|"只读 MCP"| Q
     classDef hub fill:#ffede0,stroke:#d96916,color:#5b2d00,stroke-width:2px
@@ -140,15 +140,17 @@ flowchart TD
 
 ## 快速开始
 
-**安装后用两条命令看五年时序。** 建议新建 Python 3.12 环境。安装 `regions` 扩展后，演示可离线运行，无需大模型、MCP 服务或数据账户。
+**打开五年时序演示。** 建议新建 Python 3.12 环境。安装 `regions` 扩展后，演示可离线运行，无需大模型、MCP 服务或数据账户。
 
 ```sh
 python -m pip install "grits-data-cubes-agent[regions] @ https://github.com/ottoKae/GRiTS_Data_Cubes_Agent/archive/refs/heads/main.zip"
 grits project demo field
-grits explore field --lang zh
+grits explorer --catalog-root field --lang zh
 ```
 
-**GRiTS Explorer** 会打开独立的本地 HTML 文件。点选日期查看地图和质控，切换变量或导出 CSV。演示使用包含空缺的**模拟数据**。要复算已发布的深圳湾月度合格标记，运行 `grits shenzhen`。
+在**本机数据**里播放五年**模拟观测**，切换格网或导出时间序列。在**下载数据**里框选范围或载入 GeoJSON，查询在线目录，确认任务和限额后建库。[Explorer 设置与数据访问](docs/PROJECTS.zh-CN.md#交互式-explorer)
+
+运行 `grits explore field --lang zh` 可生成独立离线快照，运行 `grits shenzhen` 可复算已发布的深圳湾月度合格标记。
 
 **创建自己的项目。** 下面以深圳湾小矩形为例，保存边界、UTC 时段和 100 MiB 累计上限，然后离线检查库存。
 
@@ -209,7 +211,7 @@ grits --workspace districts query --region bay --start 2025-11-14 --end 2025-11-
 
 ## AI Agent
 
-可选模块。安装 `agent` 扩展后可使用自然语言查询。显式接入项目后可调用 `project_status`。下载确认只在命令行或 Python 中执行。
+可选模块。安装 `agent` 扩展后可使用自然语言查询。显式接入项目后可调用 `project_status`。下载由用户在 Explorer、Python 或命令行中确认，MCP 保持只读。
 
 可以向支持 MCP 的助手提问，*“深圳湾案例中，HLS 比 S2 多覆盖了几个月？请列出共同覆盖和缺口。”* 助手调用 `shenzhen_coverage` 实时复算，得到 **HLS 新增 31 个月**、共同合格 53 个月、两者均未合格 19 个月。
 
