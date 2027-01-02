@@ -72,10 +72,10 @@ GRiTS（Gridded Time Series）按格网和时间组织同一位置的历次观�
 ### 从项目到本地立方体
 
 ```mermaid
-flowchart LR
-    P("GRiTS Project<br/>检查覆盖与质量") --> A("复用归档")
+flowchart TB
+    P("GRiTS Project") --> A("复用归档")
     P -.-> D("按需下载")
-    A --> C[("本地立方体<br/>Zarr v3 · Parquet")]
+    A --> C[("本地立方体")]
     D -.-> C
     classDef project fill:#fff1e5,stroke:#dc7625,color:#713409
     classDef local fill:#e5f5f2,stroke:#20877f,color:#104e4a
@@ -85,7 +85,9 @@ flowchart LR
     class D remote
 ```
 
-**先查本地，按需补充。** `project.yaml` 保存研究区、UTC 时段、变量和预算。若有缺口，可联网查看估算，确认任务和上限后再下载（虚线）。12 个工具独立维护，按需安装[已测版本](src/grits_agent/versions.json)。
+**先检查覆盖与质量。** 优先复用本地归档（实线）。若有缺口，可联网查看估算，确认任务和上限后再下载（虚线）。
+
+`project.yaml` 保存研究区、UTC 时段、变量和预算。区域立方体用 Zarr v3 存储数组，用 Parquet 建索引。12 个工具独立维护，按需安装[已测版本](src/grits_agent/versions.json)。
 
 | 任务 | 当前能力 |
 | --- | --- |

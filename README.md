@@ -72,10 +72,10 @@ Select an area in Explorer and extract time series in Python without a large lan
 ### From project to local cubes
 
 ```mermaid
-flowchart LR
-    P("GRiTS Project<br/>Coverage & QC") --> A("Reuse archives")
+flowchart TB
+    P("GRiTS Project") --> A("Reuse archives")
     P -.-> D("Download data")
-    A --> C[("Local cubes<br/>Zarr v3 · Parquet")]
+    A --> C[("Local cubes")]
     D -.-> C
     classDef project fill:#fff1e5,stroke:#dc7625,color:#713409
     classDef local fill:#e5f5f2,stroke:#20877f,color:#104e4a
@@ -85,7 +85,9 @@ flowchart LR
     class D remote
 ```
 
-**Local data first.** `project.yaml` stores the region, UTC interval, variables and budget. To fill gaps (dashed path), enable online search, review the estimate and confirm the jobs and download limit. The 12 tools are maintained independently. Install their [tested versions](src/grits_agent/versions.json) as needed.
+**Check coverage and quality first.** Reuse local archives (solid path). To download missing data (dashed path), enable online search, review the estimate and confirm the jobs and byte limit.
+
+`project.yaml` stores the region, UTC interval, variables and budget. Regional cubes use Zarr v3 arrays and a Parquet index. The 12 tools are maintained independently. Install the [tested versions](src/grits_agent/versions.json) you need.
 
 | Task | Available in this version |
 | --- | --- |
