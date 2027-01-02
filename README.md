@@ -14,7 +14,7 @@
 
 <p align="center"><a href="README.zh-CN.md">简体中文</a> · <strong>English</strong></p>
 
-<p align="center"><a href="#shenzhen-bay-time-series">Shenzhen Bay</a> · <a href="#six-core-technologies">Tech</a> · <a href="#three-ways-to-use-grits">Interfaces</a> · <a href="#choose-a-data-tool">12 tools</a> · <a href="#quick-start">Start</a><br><a href="docs/PROJECTS.md">Explorer</a> · <a href="docs/REGIONS.md">Regions</a> · <a href="#ai-agent">AI Agent</a> · <a href="docs/specification/README.md">Spec</a> · <a href="docs/LICENSING.md">License</a></p>
+<p align="center"><a href="#shenzhen-bay-time-series">Shenzhen Bay</a> · <a href="#six-core-technologies">Tech</a> · <a href="#three-ways-to-use-grits">Usage</a> · <a href="#choose-a-data-tool">Tools</a> · <a href="#quick-start">Start</a><br><a href="docs/PROJECTS.md">Explorer</a> · <a href="docs/REGIONS.md">Areas</a> · <a href="#ai-agent">Agent</a> · <a href="docs/specification/README.md">Spec</a> · <a href="docs/LICENSING.md">License</a></p>
 
 🤖 **Name a place, time range and variable.** Your assistant can query shared data or plan downloads if you opt in.<br>
 🛰️ **Build local cubes.** Choose from seven sources and confirm download limits in [Explorer](docs/PROJECTS.md#interactive-explorer), Python or the CLI.<br>
@@ -60,12 +60,12 @@ GRiTS (Gridded Time Series) organizes repeated observations by grid cell and tim
 
 ### Three ways to use GRiTS
 
-| Use | 🖥️ Human | 🐍 Programming | 🤖 AI Agent |
+| Use | 🖥️ Human | 🐍 Pro&shy;gram&shy;ming | 🤖 AI Agent |
 | --- | --- | --- | --- |
-| Via | [Explorer](docs/PROJECTS.md#interactive-explorer) | [Python](#usage-examples), [CLI](#quick-start) | Chat via [MCP](#ai-agent) |
+| Via | [Ex&shy;plorer](docs/PROJECTS.md#interactive-explorer) | [Python](#usage-examples), [CLI](#quick-start) | Chat via [MCP](#ai-agent) |
 | Best for | Maps and plots | Precise control, batch runs | Turn a goal into a plan |
-| Tasks | Select an area, plot trends | Build cubes, run experiments | Find data, check gaps |
-| LLM? | No | No | Yes |
+| Task | Select an area, plot trends | Build cubes, run studies | Find data, check gaps |
+| LLM | No | No | Yes |
 | Data | Shared | Shared | Opt-in |
 
 Select an area in Explorer and extract time series in Python without a large language model (LLM). With permission, an AI assistant can check coverage and quality in the same project through read-only MCP. You approve downloads.
@@ -148,13 +148,13 @@ Each of the 12 tools works on its own. Choose a variable, time scale and spatial
 
 A raster observation has a time label, a row and a column on a declared grid. Sensor-specific axes such as track and band stay with the source. A station, a laser footprint and a weather node retain their own geometry. A shared coordinate can select all three without making them the same area.
 
-| Reference | Window at the Shenzhen Bay point | Time label |
+| Source and grid | Window at the Shenzhen Bay point | Time label |
 | --- | --- | --- |
 | S1 · MGRS 49QHE, ascending track 11 | 9 × 9 cells at 30 m | Calendar month |
 | S2 · same MGRS square | 27 × 27 cells at 10 m, SCL at 20 m | Scene in UTC |
 | HLS · same square | 9 × 9 cells at 30 m | Scene in the example, month for the native reader |
-| S5P · 0.01° L3 grid | One cell containing the centre | Pass in UTC |
-| Landsat · MGRS 49QHE | L2 at 30 m, MSS L1 at 60 m | Scene time. MSS returns red DN separately |
+| S5P · 0.01° L3 grid | One cell at the centre point | Pass in UTC |
+| Landsat · MGRS 49QHE | L2 at 30 m, MSS L1 at 60 m | Scene time. MSS red DN has its own series |
 | NTL · 15″ Black Marble grid | Tile h29v06, row 1793, column 953 | A1/A2 day, A3 month, A4 year |
 | S3 · 0.01° SLSTR target grid | 113.97–113.98° E, 22.52–22.53° N | Overpass start, with day or night phase when known |
 | ERA5 · 0.25° grid | Nearest node at 114° E, 22.5° N | UTC hour |
