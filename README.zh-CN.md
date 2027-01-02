@@ -1,7 +1,6 @@
 <p align="center">
   <img src="assets/grits-data-cubes.svg" width="313" alt="GRiTS Data Cubes">
 </p>
-<h1 align="center">GRiTS Agent</h1>
 <p align="center">
   <strong>在本地获取和分析多源遥感时间序列</strong><br>
   <em>面向智能体设计，保留独立运行能力。</em>
@@ -73,27 +72,20 @@ GRiTS（Gridded Time Series）按格网和时间组织同一位置的历次观�
 ### 从项目到本地立方体
 
 ```mermaid
-flowchart TD
-    U["Explorer · Python · 命令行"] --> P["GRiTS Project<br/>project.yaml"]
-    P --> F["检查本地覆盖与质量"]
-    F --> B["本地建库或增量更新"]
-    F -. "主动联网" .-> O["目录检索与估算"]
-    O -. "确认任务与上限" .-> R["独立产品工具<br/>下载与建库"]
-    B --> L[("已核验的本地立方体<br/>Zarr v3 · Parquet")]
-    R --> L
-    L --> Q["按格网和时间读取"]
-    Q --> E["Explorer<br/>地图与时序"]
-    Q --> V["Python · CSV"]
-    A["可选 AI 助手"] -->|"只读 MCP"| Q
-    classDef hub fill:#ffede0,stroke:#d96916,color:#5b2d00,stroke-width:2px
-    classDef read fill:#e6f5f4,stroke:#14857d,color:#114640
-    classDef build fill:#eaf2fc,stroke:#426ba6,color:#172f56
-    class P,E hub
-    class U,F,Q,V read
-    class O,R,B,L,A build
+flowchart LR
+    P("GRiTS Project<br/>检查覆盖与质量") --> A("复用归档")
+    P -.-> D("按需下载")
+    A --> C[("本地立方体<br/>Zarr v3 · Parquet")]
+    D -.-> C
+    classDef project fill:#fff1e5,stroke:#dc7625,color:#713409
+    classDef local fill:#e5f5f2,stroke:#20877f,color:#104e4a
+    classDef remote fill:#eaf2fc,stroke:#527bb2,color:#1d416f
+    class P project
+    class A,C local
+    class D remote
 ```
 
-**一个项目，多个独立工具。** 在 `project.yaml` 中保存研究区、UTC 时段、变量和预算。图中两条虚线分别表示选择联网检索和确认数据传输。12 个工具各自维护，按需安装，客户端按[已测版本](src/grits_agent/versions.json)调用。
+**先查本地，按需补充。** `project.yaml` 保存研究区、UTC 时段、变量和预算。若有缺口，可联网查看估算，确认任务和上限后再下载（虚线）。12 个工具独立维护，按需安装[已测版本](src/grits_agent/versions.json)。
 
 | 任务 | 当前能力 |
 | --- | --- |

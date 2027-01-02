@@ -1,7 +1,6 @@
 <p align="center">
   <img src="assets/grits-data-cubes.svg" width="313" alt="GRiTS Data Cubes">
 </p>
-<h1 align="center">GRiTS Agent</h1>
 <p align="center">
   <strong>Build and analyze local time series from multiple Earth observation sources</strong><br>
   <em>AI-ready, AI-optional.</em>
@@ -73,27 +72,20 @@ Select an area in Explorer and extract time series in Python without a large lan
 ### From project to local cubes
 
 ```mermaid
-flowchart TD
-    U["Explorer · Python · CLI"] --> P["GRiTS Project<br/>project.yaml"]
-    P --> F["Check local coverage and QC"]
-    F --> B["Build from local archives"]
-    F -. "Online opt-in" .-> O["Catalogue preview"]
-    O -. "Confirm IDs and cap" .-> R["Independent tools<br/>Download and build"]
-    B --> L[("Verified local cubes<br/>Zarr v3 · Parquet")]
-    R --> L
-    L --> Q["Series by grid and time"]
-    Q --> E["Explorer<br/>Map and time series"]
-    Q --> V["Python · CSV"]
-    A["Optional AI assistant"] -->|"Read-only MCP"| Q
-    classDef hub fill:#ffede0,stroke:#d96916,color:#5b2d00,stroke-width:2px
-    classDef read fill:#e6f5f4,stroke:#14857d,color:#114640
-    classDef build fill:#eaf2fc,stroke:#426ba6,color:#172f56
-    class P,E hub
-    class U,F,Q,V read
-    class O,R,B,L,A build
+flowchart LR
+    P("GRiTS Project<br/>Coverage & QC") --> A("Reuse archives")
+    P -.-> D("Download data")
+    A --> C[("Local cubes<br/>Zarr v3 · Parquet")]
+    D -.-> C
+    classDef project fill:#fff1e5,stroke:#dc7625,color:#713409
+    classDef local fill:#e5f5f2,stroke:#20877f,color:#104e4a
+    classDef remote fill:#eaf2fc,stroke:#527bb2,color:#1d416f
+    class P project
+    class A,C local
+    class D remote
 ```
 
-**One project, independent tools.** Save the region, UTC interval, variables and budget in `project.yaml`. The dashed arrows mark two separate decisions to search online and to approve transfers. Each of the 12 tools has its own repository. Install only the tools you need at their [tested revisions](src/grits_agent/versions.json).
+**Local data first.** `project.yaml` stores the region, UTC interval, variables and budget. To fill gaps (dashed path), enable online search, review the estimate and confirm the jobs and download limit. The 12 tools are maintained independently. Install their [tested versions](src/grits_agent/versions.json) as needed.
 
 | Task | Available in this version |
 | --- | --- |
