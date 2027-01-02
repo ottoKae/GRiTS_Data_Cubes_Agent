@@ -3,8 +3,8 @@
 </p>
 <h1 align="center">GRiTS Agent</h1>
 <p align="center">
-  <strong>One installation for exploring Earth observations across space and time</strong><br>
-  <em>Gridded Time Series · Python · CLI · Explorer · Optional AI</em>
+  <strong>Build and analyze local time series from multiple Earth observation sources</strong><br>
+  <em>AI-ready, AI-optional.</em>
 </p>
 <p align="center">
   <a href="pyproject.toml"><img src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&amp;logoColor=white" width="95" alt="Python 3.12"></a>
@@ -14,11 +14,11 @@
 
 <p align="center"><a href="README.zh-CN.md">简体中文</a> · <strong>English</strong></p>
 
-<p align="center"><a href="#shenzhen-bay-time-series">Shenzhen Bay</a> · <a href="#choose-a-data-tool">12 tools</a> · <a href="#quick-start">Start</a> · <a href="docs/PROJECTS.md">Project &amp; Explorer</a><br><a href="docs/REGIONS.md">Regions</a> · <a href="#ai-agent">AI Agent</a> · <a href="docs/specification/README.md">Specification</a> · <a href="docs/LICENSING.md">License</a></p>
+<p align="center"><a href="#shenzhen-bay-time-series">Shenzhen Bay</a> · <a href="#six-core-technologies">Tech</a> · <a href="#three-ways-to-use-grits">Interfaces</a> · <a href="#choose-a-data-tool">12 tools</a> · <a href="#quick-start">Start</a><br><a href="docs/PROJECTS.md">Explorer</a> · <a href="docs/REGIONS.md">Regions</a> · <a href="#ai-agent">AI Agent</a> · <a href="docs/specification/README.md">Spec</a> · <a href="docs/LICENSING.md">License</a></p>
 
-🛰️ **Find a product.** Search 12 independently maintained tools. Install just the ones you need from one command line.<br>
-📦 **Read a time series.** Query a point, a rectangle, a district or a polygon across local cubes.<br>
-🔎 **Work without AI.** Browse local cubes and download from seven sources in [GRiTS Explorer](docs/PROJECTS.md#interactive-explorer), Python or the CLI.
+🤖 **Name a place, time range and variable.** Your assistant can query shared data or plan downloads if you opt in.<br>
+🛰️ **Build local cubes.** Choose from seven sources and confirm download limits in [Explorer](docs/PROJECTS.md#interactive-explorer), Python or the CLI.<br>
+📈 **Track change.** Check quality and export point or regional time series to CSV. Every step works without AI.
 
 ## Shenzhen Bay time series
 
@@ -43,6 +43,35 @@ USGS Landsat. NASA OPERA, HLS, Black Marble and lidar products. Planet Labs scen
 
 ## How GRiTS Agent works
 
+### Why we built GRiTS
+
+Drawing a box around Shenzhen Bay is easy. Tracking vegetation there over nine years means repeatedly finding images, locating the same patch and screening out clouds and bad observations. When you switch products or a colleague repeats your analysis, those choices matter.
+
+GRiTS (Gridded Time Series) organizes repeated observations by grid cell and time. Researchers can inspect results on a map. Scripts and AI assistants can read the records directly, including units, quality flags and sources, without navigating the interface.
+
+### Six core technologies
+
+1. **On-demand transfers.** Check local coverage before searching online. S1, S2, HLS and Landsat support block reads from Cloud Optimized GeoTIFFs (COGs). Nighttime lights use whole tiles.
+2. **Chunked processing.** Split the region and time interval into jobs suited to each product. After an interruption, [reuse verified chunks](docs/PROJECTS.md#resume-update-and-check-the-result) and finish the remaining work.
+3. **Memory management.** Limit the cells in a read window and the samples in a monthly stack. Oversized jobs prompt you to split the request.
+4. **Gridded time series.** Sample the same boundary on each product’s [reference grid](#data-cube-structure). Regional cubes store arrays as `time × y × x` and retain each source’s spatial scale and time labels.
+5. **Quality control.** Separate coverage and validity masks distinguish uncovered cells, rejected observations and valid zeros. [See the Shenzhen Bay criteria](#data-quality-and-time-series).
+6. **Metadata management.** The [regional Parquet index](docs/REGIONS.md#open-the-output) maps variables, grids and times to Zarr v3 arrays. Units, source records and checksums let you trace each result.
+
+### Three ways to use GRiTS
+
+| Use | 🖥️ Human | 🐍 Programming | 🤖 AI Agent |
+| --- | --- | --- | --- |
+| Via | [Explorer](docs/PROJECTS.md#interactive-explorer) | [Python](#usage-examples), [CLI](#quick-start) | Chat via [MCP](#ai-agent) |
+| Best for | Maps and plots | Precise control, batch runs | Turn a goal into a plan |
+| Tasks | Select an area, plot trends | Build cubes, run experiments | Find data, check gaps |
+| LLM? | No | No | Yes |
+| Data | Shared | Shared | Opt-in |
+
+Select an area in Explorer and extract time series in Python without a large language model (LLM). With permission, an AI assistant can check coverage and quality in the same project through read-only MCP. You approve downloads.
+
+### From project to local cubes
+
 ```mermaid
 flowchart TD
     U["Explorer · Python · CLI"] --> P["GRiTS Project<br/>project.yaml"]
@@ -64,7 +93,7 @@ flowchart TD
     class O,R,B,L,A build
 ```
 
-**One project, independent releases.** Save the region, UTC interval, variables and budget once. Run the workflow directly from a program. The two dashed arrows require separate decisions to look up metadata and to transfer products. Each tool keeps its own repository and [tested revision](src/grits_agent/versions.json). A model can optionally read summaries through MCP.
+**One project, independent tools.** Save the region, UTC interval, variables and budget in `project.yaml`. The dashed arrows mark two separate decisions to search online and to approve transfers. Each of the 12 tools has its own repository. Install only the tools you need at their [tested revisions](src/grits_agent/versions.json).
 
 | Task | Available in this version |
 | --- | --- |
@@ -174,6 +203,8 @@ rows = project.series("s2.ndvi")
 print(rows[0]["stamp"], rows[0]["value"], rows[0]["valid"])
 ```
 
+**Synthetic result.** Of 60 months, 55 passed quality checks, three failed and two have no record. That leaves 58 entries in `rows`, three with `None` for `value`.
+
 [Python download example](examples/project_download.py) · [Reuse archives, update a project and export results](docs/PROJECTS.md)
 
 **Reproduce the coverage result** from the [released flags](src/grits_agent/shenzhen.csv). Only month and two pass indicators are included.
@@ -220,7 +251,9 @@ python -m pip install "grits-data-cubes-agent[agent] @ https://github.com/ottoKa
 codex mcp add grits -- grits mcp
 ```
 
-The assistant supplies language understanding. The server exposes read-only tools and an investigation prompt. [Online planning](docs/AGENT.md#online) requires explicit opt-in. By default it can see only bundled metadata, the released flags and synthetic examples. Keep the environment on the host’s PATH or [configure an absolute interpreter](docs/AGENT.md). [Codex skill](.agents/skills/grits-agent/SKILL.md) With a workspace connected, try *“For the saved bay boundary, show coverage and valid cell counts by source.”*
+The assistant interprets your question. GRiTS provides read-only tools and a query prompt. By default the server exposes only bundled metadata, the released flags and synthetic examples. [Online planning](docs/AGENT.md#online) requires explicit opt-in. With a workspace connected, try *“For the saved bay boundary, show coverage and valid cell counts by source.”*
+
+[Configure the client and interpreter path](docs/AGENT.md) · [Codex skill](.agents/skills/grits-agent/SKILL.md)
 
 ## Documentation and citation
 

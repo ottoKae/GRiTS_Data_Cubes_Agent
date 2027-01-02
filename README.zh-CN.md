@@ -3,8 +3,8 @@
 </p>
 <h1 align="center">GRiTS Agent</h1>
 <p align="center">
-  <strong>一次安装，按位置和时间查询多源遥感数据</strong><br>
-  <em>Gridded Time Series · Python · CLI · Explorer · 可选 AI</em>
+  <strong>在本地获取和分析多源遥感时间序列</strong><br>
+  <em>面向智能体设计，保留独立运行能力。</em>
 </p>
 <p align="center">
   <a href="pyproject.toml"><img src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&amp;logoColor=white" width="95" alt="Python 3.12"></a>
@@ -14,11 +14,11 @@
 
 <p align="center"><strong>简体中文</strong> · <a href="README.md">English</a></p>
 
-<p align="center"><a href="#深圳湾多源时间序列">深圳湾</a> · <a href="#选择数据工具">12 个工具</a> · <a href="#快速开始">快速开始</a> · <a href="docs/PROJECTS.zh-CN.md">Project &amp; Explorer</a><br><a href="docs/REGIONS.zh-CN.md">区域建库</a> · <a href="#ai-agent">AI Agent</a> · <a href="docs/specification/README.zh-CN.md">规范</a> · <a href="docs/LICENSING.zh-CN.md">非商业许可</a></p>
+<p align="center"><a href="#深圳湾多源时间序列">深圳湾</a> · <a href="#六项核心技术">核心技术</a> · <a href="#三种使用方式">用法</a> · <a href="#选择数据工具">12 个工具</a> · <a href="#快速开始">快速开始</a><br><a href="docs/PROJECTS.zh-CN.md">Explorer</a> · <a href="docs/REGIONS.zh-CN.md">区域建库</a> · <a href="#ai-agent">AI Agent</a> · <a href="docs/specification/README.zh-CN.md">规范</a> · <a href="docs/LICENSING.zh-CN.md">许可</a></p>
 
-🛰️ **找工具**　从 12 个独立维护的项目中选择产品，在同一条命令行里按需安装。<br>
-📦 **查时序**　按坐标、矩形、行政区或多边形查询本地立方体。<br>
-🔎 **全程可不用 AI**　在 [GRiTS Explorer](docs/PROJECTS.zh-CN.md#交互式-explorer) 浏览本机立方体、下载七类数据。也可使用 Python 或命令行。
+🤖 **用一句话查时序。** 告诉 AI 助手地点、时段和变量，查询已授权的本地数据，或开启在线检索来规划下载。<br>
+🛰️ **在本地建库。** 在 [Explorer](docs/PROJECTS.zh-CN.md#交互式-explorer)、Python 或命令行确认任务和下载上限，按需从 7 类来源获取数据。<br>
+📈 **快速分析变化。** 按点位、矩形、行政区或多边形提取时序，核对质量，导出 CSV。全流程都可独立于 AI 运行。
 
 ## 深圳湾多源时间序列
 
@@ -43,6 +43,35 @@ USGS Landsat、NASA OPERA、HLS、Black Marble 和激光雷达产品，Planet La
 
 ## GRiTS Agent 如何工作
 
+### 为什么要做 GRiTS
+
+在地图上框选深圳湾很直观。要追踪同一片区域九年的植被变化，还得反复查找影像、定位像元、筛除云和无效观测。换一套数据或请同事复算时，这些选择都得有据可查。
+
+GRiTS（Gridded Time Series）按格网和时间组织同一位置的历次观测。研究人员可以在地图上检查结果，脚本和智能体可以直接读取带有单位、质量标志和来源的记录，无需模拟鼠标操作。
+
+### 六项核心技术
+
+1. **按需数据传输**　先查本地缺口，再按需检索在线目录。S1、S2、HLS 和 Landsat 可以按块读取云优化 GeoTIFF（COG），夜光产品按瓦片下载。
+2. **分块计算**　按产品把研究区和时段拆成任务。中断后可以[复用已核验的分块](docs/PROJECTS.zh-CN.md#续建更新与复核)，继续处理剩余部分。
+3. **内存管理**　限制单次读取的格元数和逐月合成时堆叠的样本数。超限时提示拆分任务，避免一次载入整段影像。
+4. **格网化时序组织**　同一个研究区在各产品的[参考格网](#数据立方体结构)上分别取样。区域立方体按 `time × y × x` 组织数据，保留各自的空间尺度和时间标签。
+5. **质量控制**　分别记录观测覆盖和有效性，区分未覆盖、未通过质控和有效零值。[查看深圳湾的筛选规则](#数据质量与时间序列)
+6. **元数据管理**　[区域索引](docs/REGIONS.zh-CN.md#打开建库结果)用 Parquet 记录变量、格网和时间在 Zarr v3 中的位置，结合单位、来源和校验信息追溯结果。
+
+### 三种使用方式
+
+| 设计维度 | 🖥️ Human | 🐍 Programming | 🤖 AI Agent |
+| --- | --- | --- | --- |
+| 使用入口 | [Explorer](docs/PROJECTS.zh-CN.md#交互式-explorer) | [Python](#脚本示例)、[CLI](#快速开始) | 自然语言、[MCP](#ai-agent) |
+| 主要优势 | 直观交互 | 精确控制、批量处理 | 理解需求、辅助规划 |
+| 典型任务 | 地图框选、时序浏览 | 批量建库、科研实验 | 数据发现、覆盖查询 |
+| 是否依赖大模型 (LLM) | 否 | 否 | 是 |
+| 底层数据 | 共享 | 共享 | 按授权访问 |
+
+在 Explorer 框选研究区，再用 Python 批量提取时序，全程都不需要大语言模型（LLM）。授权后，AI 助手可通过只读 MCP 查询同一项目的覆盖与质量。下载仍由用户确认。
+
+### 从项目到本地立方体
+
 ```mermaid
 flowchart TD
     U["Explorer · Python · 命令行"] --> P["GRiTS Project<br/>project.yaml"]
@@ -64,7 +93,7 @@ flowchart TD
     class O,R,B,L,A build
 ```
 
-**一个项目，独立维护。** 区域、UTC 时间范围、变量和预算只需配置一次。普通程序就能运行整条流程。图中两条虚线分别需要确认在线检索与产品传输。各工具保留独立仓库，客户端按[已测版本](src/grits_agent/versions.json)调用。需要自然语言交互时，可选用只读 MCP。
+**一个项目，多个独立工具。** 在 `project.yaml` 中保存研究区、UTC 时段、变量和预算。图中两条虚线分别表示选择联网检索和确认数据传输。12 个工具各自维护，按需安装，客户端按[已测版本](src/grits_agent/versions.json)调用。
 
 | 任务 | 当前能力 |
 | --- | --- |
@@ -174,6 +203,8 @@ rows = project.series("s2.ndvi")
 print(rows[0]["stamp"], rows[0]["value"], rows[0]["valid"])
 ```
 
+**模拟结果**　60 个月中，55 个月通过质控，3 个月未通过，2 个月没有记录。因此 `rows` 有 58 条记录，其中 3 条的 `value` 为 `None`。
+
 [Python 下载脚本](examples/project_download.py) · [复用归档、更新项目与导出结果](docs/PROJECTS.zh-CN.md)
 
 **复算深圳湾覆盖月份**。[公开标记表](src/grits_agent/shenzhen.csv)仅包含月份和两组是否合格的标记。
@@ -213,14 +244,16 @@ grits --workspace districts query --region bay --start 2025-11-14 --end 2025-11-
 
 可选模块。安装 `agent` 扩展后可使用自然语言查询。显式接入项目后可调用 `project_status`。下载由用户在 Explorer、Python 或命令行中确认，MCP 保持只读。
 
-可以向支持 MCP 的助手提问，*“深圳湾案例中，HLS 比 S2 多覆盖了几个月？请列出共同覆盖和缺口。”* 助手调用 `shenzhen_coverage` 实时复算，得到 **HLS 新增 31 个月**、共同合格 53 个月、两者均未合格 19 个月。
+可以向支持 MCP 的助手提问，*“深圳湾案例中，除了 S2 已经合格的月份，HLS 又补充了几个月？两者共同合格和均未合格的月份各有多少？”* 助手调用 `shenzhen_coverage` 复算公开标记，得到 **HLS 新增 31 个月**、共同合格 53 个月、两者均未合格 19 个月。
 
 ```sh
 python -m pip install "grits-data-cubes-agent[agent] @ https://github.com/ottoKae/GRiTS_Data_Cubes_Agent/archive/refs/heads/main.zip"
 codex mcp add grits -- grits mcp
 ```
 
-AI 客户端负责理解问题，GRiTS 提供只读工具和查询提示词。[联网规划](docs/AGENT.zh-CN.md#在线检索)需单独开启。默认只开放随包附带的产品信息、公开合格标记和模拟案例。请让客户端能在 PATH 中找到该环境，或[配置解释器绝对路径](docs/AGENT.zh-CN.md)。[Codex 技能](.agents/skills/grits-agent/SKILL.md) 若显式连接了工作区，还可问“按已保存的 bay 边界，先列出各来源的有效像元和覆盖情况”。
+AI 客户端负责理解问题，GRiTS 提供只读工具和查询提示词。默认只开放随包附带的产品信息、公开合格标记和模拟案例。[联网规划](docs/AGENT.zh-CN.md#在线检索)需单独开启。显式连接工作区后，还可问“按已保存的 bay 边界，列出各来源的有效像元数和覆盖情况”。
+
+[配置客户端与解释器路径](docs/AGENT.zh-CN.md) · [Codex 技能](.agents/skills/grits-agent/SKILL.md)
 
 ## 文档与引用
 
