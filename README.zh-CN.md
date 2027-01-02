@@ -14,7 +14,7 @@
 
 <p align="center"><strong>简体中文</strong> · <a href="README.md">English</a></p>
 
-<p align="center"><a href="#深圳湾多源时间序列">深圳湾</a> · <a href="#六项核心技术">核心技术</a> · <a href="#三种使用方式">用法</a> · <a href="#选择数据工具">12 个工具</a> · <a href="#快速开始">快速开始</a><br><a href="docs/PROJECTS.zh-CN.md">Explorer</a> · <a href="docs/REGIONS.zh-CN.md">区域建库</a> · <a href="#ai-agent">AI Agent</a> · <a href="docs/specification/README.zh-CN.md">规范</a> · <a href="docs/LICENSING.zh-CN.md">许可</a></p>
+<p align="center"><a href="#深圳湾多源时间序列">深圳湾</a> · <a href="#六项核心技术">核心技术</a> · <a href="#三种使用方式">用法</a> · <a href="#选择数据工具">工具</a> · <a href="#快速开始">快速开始</a><br><a href="docs/PROJECTS.zh-CN.md">Explorer</a> · <a href="docs/REGIONS.zh-CN.md">区域</a> · <a href="#ai-agent">AI Agent</a> · <a href="docs/specification/README.zh-CN.md">规范</a> · <a href="docs/LICENSING.zh-CN.md">许可</a></p>
 
 🤖 **用一句话查时序。** 告诉 AI 助手地点、时段和变量，查询已授权的本地数据，或开启在线检索来规划下载。<br>
 🛰️ **在本地建库。** 在 [Explorer](docs/PROJECTS.zh-CN.md#交互式-explorer)、Python 或命令行确认任务和下载上限，按需从 7 类来源获取数据。<br>
@@ -60,12 +60,12 @@ GRiTS（Gridded Time Series）按格网和时间组织同一位置的历次观�
 
 ### 三种使用方式
 
-| 设计维度 | 🖥️ Human | 🐍 Programming | 🤖 AI Agent |
+| 设计维度 | 🖥️ Human | 🐍 Pro&shy;gram&shy;ming | 🤖 AI Agent |
 | --- | --- | --- | --- |
-| 使用入口 | [Explorer](docs/PROJECTS.zh-CN.md#交互式-explorer) | [Python](#脚本示例)、[CLI](#快速开始) | 自然语言、[MCP](#ai-agent) |
+| 使用入口 | [Ex&shy;plorer](docs/PROJECTS.zh-CN.md#交互式-explorer) | [Python](#脚本示例) / [CLI](#快速开始) | 自然语言、[MCP](#ai-agent) |
 | 主要优势 | 直观交互 | 精确控制、批量处理 | 理解需求、辅助规划 |
 | 典型任务 | 地图框选、时序浏览 | 批量建库、科研实验 | 数据发现、覆盖查询 |
-| 是否依赖大模型 (LLM) | 否 | 否 | 是 |
+| 依赖 LLM | 否 | 否 | 是 |
 | 底层数据 | 共享 | 共享 | 按授权访问 |
 
 在 Explorer 框选研究区，再用 Python 批量提取时序，全程都不需要大语言模型（LLM）。授权后，AI 助手可通过只读 MCP 查询同一项目的覆盖与质量。下载仍由用户确认。
